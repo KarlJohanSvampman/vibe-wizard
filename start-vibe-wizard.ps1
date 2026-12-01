@@ -5,29 +5,37 @@ $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 Set-Location -LiteralPath $Root
 
-function Find-Python {
-    if (Get-Command py -ErrorAction SilentlyContinue) {
-        try {
-            & py -3.11 --version *> $null
-            if ($LASTEXITCODE -eq 0) { return @{ Command = 'py'; Prefix = @('-3.11') } }
-        } catch {}
+$PythonCommand = $null
+$PythonArgs = @()
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    & py -3.11 --version *> $null
+    if ($LASTEXITCODE -eq 0) {
+        $PythonCommand = 'py'
+        $PythonArgs = @('-3.11')
     }
-    if (Get-Command python -ErrorAction SilentlyContinue) {
-        return @{ Command = 'python'; Prefix = @() }
+}
+if (-not $PythonCommand -and (Get-Command python -ErrorAction SilentlyContinue)) {
+    $PythonVersion = & python --version 2>&1
+    if ($PythonVersion -match 'Python (\d+)\.(\d+)') {
+        $Major = [int]$Matches[1]
+        $Minor = [int]$Matches[2]
+        if (($Major -gt 3) -or ($Major -eq 3 -and $Minor -ge 11)) {
+            $PythonCommand = 'python'
+        }
     }
+}
+if (-not $PythonCommand) {
     throw 'Python 3.11 or newer was not found. Install Python and try again.'
 }
-
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     throw 'Node.js/npm was not found. Install a supported Node.js version (see README.md).'
 }
 
-$Python = Find-Python
 $VenvPython = Join-Path $Root '.venv\\Scripts\\python.exe'
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     Write-Host 'Creating the local Python environment...' -ForegroundColor Cyan
-    & $Python.Command @($Python.Prefix) -m venv (Join-Path $Root '.venv')
+    & $PythonCommand @PythonArgs -m venv (Join-Path $Root '.venv')
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python virtual environment.' }
 }
 
