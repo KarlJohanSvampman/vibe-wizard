@@ -1,5 +1,5 @@
 # Start the Vibe-Wizard development server and its local AI API gateway.
-# Run from any directory: .\\start-vibe-wizard.ps1
+# Run from any directory: .\start-vibe-wizard.ps1
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -31,7 +31,7 @@ if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     throw 'Node.js/npm was not found. Install a supported Node.js version (see README.md).'
 }
 
-$VenvPython = Join-Path $Root '.venv\\Scripts\\python.exe'
+$VenvPython = Join-Path $Root '.venv\Scripts\python.exe'
 
 if (-not (Test-Path -LiteralPath $VenvPython)) {
     Write-Host 'Creating the local Python environment...' -ForegroundColor Cyan
@@ -40,7 +40,7 @@ if (-not (Test-Path -LiteralPath $VenvPython)) {
 }
 
 Write-Host 'Installing/checking API gateway dependencies...' -ForegroundColor Cyan
-& $VenvPython -m pip install -r (Join-Path $Root 'server\\requirements.txt')
+& $VenvPython -m pip install -r (Join-Path $Root 'server\requirements.txt')
 if ($LASTEXITCODE -ne 0) { throw 'Installing API gateway dependencies failed.' }
 
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'node_modules'))) {
