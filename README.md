@@ -33,6 +33,14 @@ Instrument tracks now select from four distinct voice families: an expressive an
 Requirements: Node.js 20.19+ (20 line), 22.12+ (22 line), or 24+, with npm 11.6+.
 npm 10 has a peer-dependency resolver bug affecting some current Vite/Vitest dependency graphs; update npm before installing:
 
+On Windows PowerShell, you can start both the workbench and the local AI gateway with one command (the script creates the Python virtual environment and installs missing dependencies):
+
+```powershell
+.\\start-vibe-wizard.ps1
+```
+
+Or start the processes manually on any platform:
+
 ```bash
 npm install --global npm@11.19.1
 npm install
