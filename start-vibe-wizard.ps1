@@ -7,22 +7,36 @@ Set-Location -LiteralPath $Root
 
 $PythonCommand = $null
 $PythonArgs = @()
-if (Get-Command py -ErrorAction SilentlyContinue) {
-    & py -3.11 --version *> $null
-    if ($LASTEXITCODE -eq 0) {
-        $PythonCommand = 'py'
-        $PythonArgs = @('-3.11')
-    }
-}
-if (-not $PythonCommand -and (Get-Command python -ErrorAction SilentlyContinue)) {
-    $PythonVersion = & python --version 2>&1
-    if ($PythonVersion -match 'Python (\d+)\.(\d+)') {
-        $Major = [int]$Matches[1]
-        $Minor = [int]$Matches[2]
-        if (($Major -gt 3) -or ($Major -eq 3 -and $Minor -ge 11)) {
-            $PythonCommand = 'python'
+
+# The Python launcher can be installed without the requested runtime. Its
+# diagnostic is written to stderr; keep that probe non-terminating under
+# PowerShell's global Stop preference so we can fall back to another Python.
+$PreviousErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        $LauncherOutput = & py -3.11 --version 2>&1
+        $LauncherExitCode = $LASTEXITCODE
+        if ($LauncherExitCode -eq 0) {
+            $PythonCommand = 'py'
+            $PythonArgs = @('-3.11')
         }
     }
+
+    if (-not $PythonCommand -and (Get-Command python -ErrorAction SilentlyContinue)) {
+        $PythonOutput = & python --version 2>&1
+        $PythonExitCode = $LASTEXITCODE
+        if ($PythonExitCode -eq 0 -and ($PythonOutput -match 'Python (\d+)\.(\d+)')) {
+            $Major = [int]$Matches[1]
+            $Minor = [int]$Matches[2]
+            if (($Major -gt 3) -or ($Major -eq 3 -and $Minor -ge 11)) {
+                $PythonCommand = 'python'
+            }
+        }
+    }
+}
+finally {
+    $ErrorActionPreference = $PreviousErrorActionPreference
 }
 if (-not $PythonCommand) {
     throw 'Python 3.11 or newer was not found. Install Python and try again.'
