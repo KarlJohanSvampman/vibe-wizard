@@ -797,7 +797,7 @@ input[type="range"] { width: min(340px,55%); accent-color: #ba91ff; cursor: poin
 .studio-topbar .signal-row { justify-content: end; gap: 8px; min-height: 0; }
 .studio-topbar #audio-status { display: none; }
 .studio-topbar .action-button { min-height: 32px; padding: 6px 10px; }
-.studio-topbar #enable-audio { display: none; }
+.studio-topbar #enable-audio { display: inline-flex; }
 .studio-topbar .enter-vr-button {
   color: #171717;
   border-color: #f5a000;
