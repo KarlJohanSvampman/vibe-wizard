@@ -4051,6 +4051,9 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     }
   });
 
+  // Audio activation is independent of IndexedDB/project-list refreshes.
+  // Enable it as soon as the workbench controls are mounted.
+  enableButton.disabled = false;
   updateController();
   drawTimeline(undefined);
   drawArrangement();
