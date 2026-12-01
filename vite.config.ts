@@ -2,7 +2,15 @@ import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [iwsdkDev()],
+  // In browser-only mode keep IWSDK's Playwright workspace headless so it
+  // cannot open its separate desktop window. The startup script opens Chrome.
+  plugins: [
+    iwsdkDev(
+      process.env.VIBE_WIZARD_BROWSER_ONLY === '1'
+        ? { ai: { mode: 'agent' } }
+        : {},
+    ),
+  ],
   server: {
     host: '0.0.0.0',
     port: 8081,
