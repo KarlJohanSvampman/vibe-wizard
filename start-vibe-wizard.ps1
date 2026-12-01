@@ -94,7 +94,7 @@ if ($WithAI) {
 
 # Start Vite directly: this deliberately bypasses the IWSDK managed runtime
 # and opens only the normal browser workbench.
-$FrontendCommand = "Set-Location -LiteralPath '$Root'; npm run dev:runtime"
+$FrontendCommand = "Set-Location -LiteralPath '$Root'; $env:VIBE_WIZARD_BROWSER_ONLY='1'; npm run dev:runtime"
 $FrontendWindow = Start-Process -FilePath 'powershell.exe' -PassThru -ArgumentList @(
     '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $FrontendCommand
 )
