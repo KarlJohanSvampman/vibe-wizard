@@ -166,3 +166,25 @@ Planned sequence:
 4. Drum-hit detection/slicing into Sampler assets, followed by optional MIDI reconstruction.
 
 Generated accompaniment is not considered finished until the original vocal and generated parts are aligned in the arrangement and remain independently editable.
+
+
+## Prompt-to-Instrument packages (foundation)
+
+Vibe-Wizard now has a provider-neutral instrument package contract in `src/audio/InstrumentPackage.ts`. A package is a manifest over audio assets in the existing IndexedDB asset store; it does not embed large audio files in project JSON. Each sample zone maps an asset to a MIDI note/root-note range, velocity range, and articulation, with optional loop points and round-robin grouping. The resolver selects a matching zone at note-on time.
+
+The initial controller mapping is:
+
+- Keyboard instruments (piano, electric piano, organ, synth): piano keys.
+- Drum kits and percussion: individual pads, using one-shot zones.
+- Guitar and bass: the planned fretboard controller, with per-fret/per-string note assignment.
+- Clarinet, trumpet and other wind instruments: the planned wind-controller layout, with breath and expression controls.
+- Violin and other bowed strings: the fretboard layout with a bow articulation, allowing bow direction/pressure to become expression inputs.
+
+The generation plan describes the family, MIDI range, velocity-layer count, articulations and prompt. It is intentionally separate from any one sound-generation vendor: later adapters can generate individual notes, velocity layers, drum one-shots or articulations and store each result as an ordinary audio asset. A package is only playable when its referenced assets exist and have been auditioned. The current commit adds the data contract, plan builder, validation and zone resolver; it does not yet generate a complete multisample set or add the instrument-builder UI.
+
+For realistic sampled instruments, use multiple velocity layers for keyboards and expressive instruments, one-shots for drums, and separate articulations for plucked/bowed/breathed sounds. Do not silently stretch one generated note across an entire keyboard and present it as a complete sampled instrument.
+
+
+### First instrument target: prompt-generated drum kits
+
+`src/audio/DrumKitPreset.ts` defines a GM-compatible starter pad map and expands a single kit/style prompt into one isolated one-shot generation brief per pad. The initial layout includes kick, side stick, snare variants, clap, closed/open/pedal hats, toms, crash, ride, ride bell and percussion. Each generated hit is intended to become its own audio asset and then a one-shot sample zone in an `InstrumentPackage`, addressed by the pad's MIDI note. This is a generation-plan/data layer only: it does not yet invoke a paid audio provider, create audio files, or expose a drum-kit builder UI.
