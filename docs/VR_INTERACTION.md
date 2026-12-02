@@ -90,3 +90,12 @@ The left index fingertip is used to hover a slot. Pinch the left thumb and index
 The right-hand pinch is reserved for scratching the turntable record. It does not move studio objects. Fingertip contact with piano keys and drum pads remains independent of slot interaction.
 
 The studio adds hemisphere, ambient, and directional lighting, and the piano chassis/key materials have been brightened for better contrast. Validate lighting, slot reach, hand-tracking thresholds, and dwell timing on the target Quest headset; desktop/browser tests cannot establish headset ergonomics.
+
+
+## Selectable VR workspace panels — prototype 01
+
+A compact floating toolbar follows the studio anchor in front of the player. It can be activated with either a controller trigger ray or a left-hand index/thumb pinch. The launcher exposes four panel slots: Transport, Track Mixer, Instrument Controls, and Sample Browser. Transport is visible by default; the other panels can be opened and closed independently.
+
+The first increment establishes spatial panel placement, visibility state, and input routing without replacing the existing desktop DOM workstation. The current panel surfaces are labelled spatial placeholders, not yet live controls: transport actions, mixer faders, instrument parameters, and sample-browser selection still need to be connected to the existing workbench domain actions. Panel dragging, resizing, and saved workspace presets are also future increments.
+
+The launcher is anchored to the studio root rather than the wrist, leaving both hands available for instruments. The controller ray and left-hand pinch are the supported launcher inputs in this increment. Validate reach, target size, hand/controller switching, and occlusion on a physical Quest headset; no headset validation is implied by desktop builds.
