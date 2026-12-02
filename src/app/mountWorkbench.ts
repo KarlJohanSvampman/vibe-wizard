@@ -400,7 +400,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   ], action => {
     if (action === 'play') {
       void startArrangementPlayback().catch((error: unknown) => {
-        captureStatus.textContent = error instanceof Error ? error.message : 'Could not play the arrangement.';
+        if (captureStatus) captureStatus.textContent = error instanceof Error ? error.message : 'Could not play the arrangement.';
       });
     } else if (action === 'stop') {
       panicAllAudio();
@@ -485,12 +485,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         activeAssetPreviewUrl = URL.createObjectURL(new Blob([asset.data], { type: asset.mimeType || 'audio/mpeg' }));
         activeAssetPreview = new Audio(activeAssetPreviewUrl);
         return activeAssetPreview.play();
-      }).catch(error => { sampleStatus.textContent = error instanceof Error ? error.message : 'Sample preview is unavailable.'; });
+      }).catch(error => { if (sampleStatus) sampleStatus.textContent = error instanceof Error ? error.message : 'Sample preview is unavailable.'; });
       return;
     }
     const track = activeTrack();
-    if (!track || track.instrumentType !== 'sampler') { sampleStatus.textContent = 'Select a Sampler track before assigning a sound.'; return; }
-    if (recorder.isRecording || anyTransportPlaying()) { sampleStatus.textContent = 'Stop recording and playback before replacing a sample.'; return; }
+    if (!track || track.instrumentType !== 'sampler') { if (sampleStatus) sampleStatus.textContent = 'Select a Sampler track before assigning a sound.'; return; }
+    if (recorder.isRecording || anyTransportPlaying()) { if (sampleStatus) sampleStatus.textContent = 'Stop recording and playback before replacing a sample.'; return; }
     void (async () => {
       ensureTrackRuntime(track);
       if (audioReady) await ensureTrackAudioReady(track.id);
@@ -503,8 +503,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       await persistProject();
       updateProjectUi();
       await refreshAssetBrowser();
-      sampleStatus.textContent = audioReady ? 'Loaded from VR browser: ' + loaded.name : 'Assigned from VR browser: ' + loaded.name + ' · enable audio to decode';
-    })().catch(error => { sampleStatus.textContent = error instanceof Error ? error.message : 'Could not assign this sound.'; });
+      if (sampleStatus) sampleStatus.textContent = audioReady ? 'Loaded from VR browser: ' + loaded.name : 'Assigned from VR browser: ' + loaded.name + ' · enable audio to decode';
+    })().catch(error => { if (sampleStatus) sampleStatus.textContent = error instanceof Error ? error.message : 'Could not assign this sound.'; });
   });
 
   const spatialAdapter = new ThereminSpatialAdapter(world, theremin, {
