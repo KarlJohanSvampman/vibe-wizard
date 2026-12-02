@@ -443,7 +443,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   }, action => {
     if (recorder.isRecording) return;
     const track = activeTrack();
-    if (!track) return;
+    if (!track || track.instrumentType !== 'synth') return;
     const current = synthEditorSettings.get(track.id) ?? { waveform: 'sawtooth' as OscillatorType, cutoff: 12000, resonance: 0.7 };
     const waveforms: OscillatorType[] = ['sawtooth', 'square', 'triangle', 'sine'];
     const next = { ...current };
