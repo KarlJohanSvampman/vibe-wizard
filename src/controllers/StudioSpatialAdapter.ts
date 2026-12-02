@@ -461,7 +461,7 @@ export class StudioSpatialAdapter {
       const pinching = point.distanceTo(thumb) < 0.028;
       const pinchStarted = pinching && !this.leftWasPinching;
       this.leftWasPinching = pinching;
-      for(const button of this.vrMixerButtons){
+      if(this.vrPanels.get('mixer')?.visible) for(const button of this.vrMixerButtons){
         const localButton=button.parent!.worldToLocal(point.clone());
         if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.075&&Math.abs(localButton.y-button.position.y)<0.04&&Math.abs(localButton.z)<0.09){this.invokeMixerAction(button.userData.mixerAction);this.slotPinchConsumed=true;return;}
       }
@@ -654,7 +654,7 @@ export class StudioSpatialAdapter {
           this.world.player.getWorldQuaternion(this.controllerQuaternion);
           this.controllerDirection.applyQuaternion(this.controllerQuaternion).normalize();
           this.controllerRaycaster.ray.direction.copy(this.controllerDirection);
-          const mixerHit=this.controllerRaycaster.intersectObjects(this.vrMixerButtons,false)[0]?.object;
+          const mixerHit=this.vrPanels.get('mixer')?.visible ? this.controllerRaycaster.intersectObjects(this.vrMixerButtons,false)[0]?.object : undefined;
           if(mixerHit){this.invokeMixerAction(mixerHit.userData.mixerAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const transportHit=this.controllerRaycaster.intersectObjects(this.vrTransportButtons,false)[0]?.object;
           if(transportHit){this.invokeTransportAction(transportHit.userData.transportAction);this.controllerTriggerDown.set(hand,pressed);continue;}
