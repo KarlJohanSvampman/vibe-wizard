@@ -206,3 +206,8 @@ The workflow accepts an AudioGenerationProvider, so it is not coupled to ElevenL
 ### Prompt-to-Drum-Kit UI and playback
 
 Drum instrument tracks now expose a kit-style prompt builder in the Instrument editor. The workflow uses the configured provider-neutral audio-generation service to generate the standard 16-pad kit as independent one-shot samples, stores each sample in the existing IndexedDB audio asset library, and persists the MIDI-note-to-asset-ID mapping on the project track. Drum tracks load those samples into the shared Web Audio engine when audio is enabled or when a saved project is reopened. Mapped MIDI notes play their corresponding original-pitch sample; unmapped notes retain the built-in synthesized fallback. Regenerating a kit replaces the track mapping while leaving the previously generated audio assets available in the asset browser.
+
+
+### Prompt-to-Keyboard-Instrument
+
+The piano instrument editor can generate a sampled keyboard instrument from a name and style prompt. The workflow requests five isolated sustained notes (C2, C3, C4, C5, C6), stores each generated sample in the audio asset library, and maps the root notes across MIDI 36–95. The project track persists the root-note-to-asset-ID mapping; on reload, the shared AudioEngine decodes the samples and selects the nearest root note, transposing it to the played pitch. Sample playback uses a sustain loop region and responds to note-off. The built-in synthesized piano remains the fallback when no generated keyboard samples are assigned.
