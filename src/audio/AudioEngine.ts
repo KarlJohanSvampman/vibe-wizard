@@ -299,7 +299,7 @@ export class AudioEngine implements RackModule {
       addOscillator(this.synthWaveform, 1);
     } else if (this.instrumentType === 'piano' && this.keyboardSampleBuffers.size > 0) {
       const nearest = [...this.keyboardSampleBuffers.entries()].sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch))[0]!;
-      const sample = context.createBufferSource(); sample.buffer = nearest[1]; sample.loop = true;
+      const sample = context.createBufferSource(); sample.buffer = nearest[1]; sample.loop = true; sample.loopStart = nearest[1].duration * 0.22; sample.loopEnd = nearest[1].duration * 0.88;
       sample.playbackRate.setValueAtTime(midiToFrequency(pitch) / midiToFrequency(nearest[0]), startTime);
       sample.connect(envelope); sources.push(sample); nodes.push(sample);
       pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
