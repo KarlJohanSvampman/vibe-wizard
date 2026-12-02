@@ -34,6 +34,7 @@ export class GuitarController {
   private noteSequence = 0;
   private readonly openStringTuning = [40, 45, 50, 55, 59, 64] as const;
   private readonly pressedFrets = [0, 0, 0, 0, 0, 0];
+  private palmMuted = false;
   private readonly now: () => number;
 
   constructor(private readonly options: GuitarControllerOptions) { this.now = options.now ?? (() => performance.now() / 1000); }
@@ -59,6 +60,10 @@ export class GuitarController {
     return { direction, intensity, velocity, chord, stringPitches: chord.midiNotes };
   }
 
+  /** Enable/disable palm muting. Muted notes receive a short gate; velocity is unchanged. */
+  setPalmMuted(muted: boolean): void { this.palmMuted = muted; }
+  get isPalmMuted(): boolean { return this.palmMuted; }
+
   /** Set a fretted position for one string; fret 0 is open, 1–24 are playable. */
   setFret(stringIndex: number, fret: number): void {
     if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) throw new Error('Guitar string must be between 0 and 5.');
@@ -78,7 +83,7 @@ export class GuitarController {
   pluckString(stringIndex: number, intensity = 0.7, timestamp = this.now()): number | undefined {
     if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) return undefined;
     const pitch = this.noteAt(stringIndex);
-    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, 0.34);
+    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.085 : 0.34);
     return pitch;
   }
   pluckFret(stringIndex: number, fret: number, intensity = 0.7, timestamp = this.now()): number {
@@ -94,7 +99,7 @@ export class GuitarController {
     pitches.forEach((pitch, index) => {
       const contour = direction === 'down' ? 1 - index * 0.055 : 1 - index * 0.055;
       const velocity = Math.max(0.04, Math.min(1, safe * contour));
-      this.emitPluck(pitch, velocity, timestamp + index * spread, 0.24 + safe * 0.12);
+      this.emitPluck(pitch, velocity, timestamp + index * spread, this.palmMuted ? 0.075 : 0.24 + safe * 0.12);
     });
   }
 
