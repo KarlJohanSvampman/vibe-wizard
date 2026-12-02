@@ -183,3 +183,8 @@ The initial controller mapping is:
 The generation plan describes the family, MIDI range, velocity-layer count, articulations and prompt. It is intentionally separate from any one sound-generation vendor: later adapters can generate individual notes, velocity layers, drum one-shots or articulations and store each result as an ordinary audio asset. A package is only playable when its referenced assets exist and have been auditioned. The current commit adds the data contract, plan builder, validation and zone resolver; it does not yet generate a complete multisample set or add the instrument-builder UI.
 
 For realistic sampled instruments, use multiple velocity layers for keyboards and expressive instruments, one-shots for drums, and separate articulations for plucked/bowed/breathed sounds. Do not silently stretch one generated note across an entire keyboard and present it as a complete sampled instrument.
+
+
+### First instrument target: prompt-generated drum kits
+
+`src/audio/DrumKitPreset.ts` defines a GM-compatible starter pad map and expands a single kit/style prompt into one isolated one-shot generation brief per pad. The initial layout includes kick, side stick, snare variants, clap, closed/open/pedal hats, toms, crash, ride, ride bell and percussion. Each generated hit is intended to become its own audio asset and then a one-shot sample zone in an `InstrumentPackage`, addressed by the pad's MIDI note. This is a generation-plan/data layer only: it does not yet invoke a paid audio provider, create audio files, or expose a drum-kit builder UI.
