@@ -167,6 +167,22 @@ class AudioGatewayTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 422)
 
+    def test_suno_accompaniment_requires_server_side_api_key(self) -> None:
+        with patch.dict(os.environ, {"SUNOAPI_API_KEY": ""}, clear=False):
+            response = self.client.post(
+                "/api/audio/vocal-accompaniments",
+                json={"uploadUrl": "https://example.com/vocal.mp3", "title": "Vocal demo", "tags": "electronic pop", "negativeTags": "lead vocals"},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("SUNOAPI_API_KEY", response.json()["detail"])
+
+    def test_suno_accompaniment_validates_public_https_source_and_model(self) -> None:
+        with patch.dict(os.environ, {"SUNOAPI_API_KEY": "server-test-key"}, clear=False):
+            local_url = self.client.post("/api/audio/vocal-accompaniments", json={"uploadUrl": "http://127.0.0.1/vocal.wav"})
+            invalid_model = self.client.post("/api/audio/vocal-accompaniments", json={"uploadUrl": "https://example.com/vocal.wav", "model": "V4"})
+        self.assertEqual(local_url.status_code, 422)
+        self.assertEqual(invalid_model.status_code, 422)
+
     def test_provider_failure_remains_visible_as_a_failed_job(self) -> None:
         async def fail_provider_call(_request: ai_gateway.GenerateAudioRequest) -> tuple[bytes, str]:
             raise RuntimeError("ElevenLabs account limit reached")
