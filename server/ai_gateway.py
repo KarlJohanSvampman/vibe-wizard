@@ -255,6 +255,174 @@ async def call_elevenlabs_transform(
     return data, output_mime
 
 
+
+
+class VocalAccompanimentRequest(BaseModel):
+    """SunoAPI add-instrumental request; source URL must be publicly fetchable by provider."""
+    upload_url: str = Field(alias="uploadUrl", min_length=8, max_length=2048)
+    title: str = Field(default="Vibe-Wizard Vocal Backing", min_length=1, max_length=80)
+    tags: str = Field(default="Modern pop, supportive instrumental backing, clear rhythm section", min_length=1, max_length=1000)
+    negative_tags: str = Field(default="Lead vocals, spoken voice", alias="negativeTags", max_length=1000)
+    model: str = Field(default="V6")
+    style_weight: float = Field(default=0.65, alias="styleWeight", ge=0, le=1)
+    audio_weight: float = Field(default=0.75, alias="audioWeight", ge=0, le=1)
+    weirdness_constraint: float = Field(default=0.35, alias="weirdnessConstraint", ge=0, le=1)
+    variety: int = Field(default=1, ge=0, le=4)
+
+    @field_validator("upload_url")
+    @classmethod
+    def validate_public_https_url(cls, value: str) -> str:
+        from urllib.parse import urlparse
+        parsed = urlparse(value.strip())
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("Vocal source must be a publicly accessible HTTPS audio URL.")
+        host = parsed.hostname.lower()
+        if host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".local"):
+            raise ValueError("Vocal source URL must not point to a local address.")
+        return value.strip()
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, value: str) -> str:
+        if value not in {"V6", "V6_WILD", "V6_MINI"}:
+            raise ValueError("Suno model must be V6, V6_WILD, or V6_MINI.")
+        return value
+
+
+async def _run_suno_vocal_accompaniment(job_id: str, request: VocalAccompanimentRequest) -> None:
+    job = JOBS.get(job_id)
+    if not job:
+        return
+    token = os.getenv("SUNOAPI_API_KEY", "").strip()
+    if not token:
+        job.update(status="failed", progress=0, message="SUNOAPI_API_KEY is not configured on the AI gateway.")
+        return
+    base_url = os.getenv("SUNOAPI_BASE_URL", "https://api.sunoapi.org").rstrip("/")
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    callback_url = os.getenv("SUNOAPI_CALLBACK_URL", "").strip()
+    if not callback_url.startswith("https://"):
+        job.update(status="failed", progress=0, message="Set SUNOAPI_CALLBACK_URL to a publicly reachable HTTPS callback URL; SunoAPI requires this field even when we poll task status.")
+        return
+    payload = {
+        "uploadUrl": request.upload_url,
+        "title": request.title,
+        "tags": request.tags,
+        "negativeTags": request.negative_tags,
+        "model": request.model,
+        "styleWeight": request.style_weight,
+        "audioWeight": request.audio_weight,
+        "weirdnessConstraint": request.weirdness_constraint,
+        "variety": request.variety,
+        # No callback URL: local development gateway is not publicly reachable.
+        # Poll record-info instead.
+        "callBackUrl": callback_url,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=False) as client:
+            job.update(status="running", progress=5, message="Submitting vocal-conditioned accompaniment request")
+            submitted = await client.post(f"{base_url}/api/v1/generate/add-instrumental", headers=headers, json=payload)
+            if submitted.status_code >= 400:
+                raise RuntimeError(f"SunoAPI submission failed (HTTP {submitted.status_code}): {submitted.text[:300]}")
+            body = submitted.json()
+            if body.get("code") != 200:
+                raise RuntimeError(f"SunoAPI rejected the request: {str(body.get('msg', 'Unknown provider error'))[:250]}")
+            task_id = body.get("data", {}).get("taskId")
+            if not isinstance(task_id, str) or not task_id:
+                raise RuntimeError("SunoAPI did not return a taskId.")
+            job.update(providerTaskId=task_id, progress=10, message="Suno is generating accompaniment around your vocal")
+
+            deadline = time.monotonic() + 15 * 60
+            while time.monotonic() < deadline:
+                await __import__("asyncio").sleep(20)
+                status_response = await client.get(
+                    f"{base_url}/api/v1/generate/record-info",
+                    headers={"Authorization": f"Bearer {token}"},
+                    params={"taskId": task_id},
+                )
+                if status_response.status_code >= 400:
+                    raise RuntimeError(f"SunoAPI status check failed (HTTP {status_response.status_code}): {status_response.text[:250]}")
+                status_body = status_response.json()
+                if status_body.get("code") != 200:
+                    raise RuntimeError(f"SunoAPI status check failed: {str(status_body.get('msg', 'Unknown provider error'))[:250]}")
+                data = status_body.get("data") or {}
+                state = str(data.get("status", "")).upper()
+                if state in {"CREATE_TASK_FAILED", "GENERATE_AUDIO_FAILED", "CALLBACK_EXCEPTION", "SENSITIVE_WORD_ERROR"}:
+                    raise RuntimeError(str(data.get("errorMessage") or f"SunoAPI generation failed ({state}).")[:300])
+                response_data = data.get("response") or {}
+                clips = response_data.get("sunoData") or response_data.get("data") or []
+                if state == "SUCCESS" and clips:
+                    job.update(progress=85, message="Downloading generated accompaniment")
+                    results = []
+                    for index, clip in enumerate(clips[:4]):
+                        audio_url = clip.get("audio_url")
+                        if not isinstance(audio_url, str) or not audio_url.startswith("https://"):
+                            continue
+                        audio_response = await client.get(audio_url)
+                        audio_response.raise_for_status()
+                        audio_bytes = audio_response.content
+                        if not audio_bytes or len(audio_bytes) > MAX_AUDIO_BYTES:
+                            continue
+                        mime = audio_response.headers.get("content-type", "audio/mpeg").split(";", 1)[0].lower()
+                        if not mime.startswith("audio/"):
+                            mime = "audio/mpeg"
+                        results.append({
+                            "id": str(clip.get("id") or uuid.uuid4().hex),
+                            "title": str(clip.get("title") or f"{request.title} {index + 1}")[:100],
+                            "data": audio_bytes,
+                            "mimeType": mime,
+                            "fileName": f"vibe-wizard-suno-{job_id}-{index + 1}.mp3",
+                            "duration": clip.get("duration"),
+                            "tags": clip.get("tags", request.tags),
+                        })
+                    if not results:
+                        raise RuntimeError("SunoAPI completed but returned no downloadable audio clips.")
+                    job.update(status="succeeded", progress=100, message=f"Generated {len(results)} accompaniment option(s)", results=results)
+                    return
+                job.update(progress=min(80, int(job.get("progress", 10)) + 5), message=f"Suno generation status: {state or 'processing'}")
+            raise RuntimeError("SunoAPI generation timed out after 15 minutes. Check the provider task before retrying to avoid duplicate charges.")
+    except Exception as error:
+        logger.warning("Suno vocal accompaniment job %s failed: %s", job_id, error)
+        job.update(status="failed", progress=0, message=str(error)[:400] or "Vocal accompaniment generation failed.")
+
+
+@app.post("/api/audio/vocal-accompaniments", status_code=202)
+async def create_vocal_accompaniment(request: VocalAccompanimentRequest, background_tasks: BackgroundTasks) -> dict[str, str]:
+    if not os.getenv("SUNOAPI_API_KEY", "").strip():
+        raise HTTPException(status_code=503, detail="Set SUNOAPI_API_KEY in the server environment to enable Suno vocal accompaniment.")
+    _prune_jobs()
+    job_id = uuid.uuid4().hex
+    JOBS[job_id] = {"jobId": job_id, "status": "queued", "progress": 0, "message": "Waiting for Suno", "createdAtEpoch": time.time()}
+    background_tasks.add_task(_run_suno_vocal_accompaniment, job_id, request)
+    return {"jobId": job_id}
+
+
+@app.get("/api/audio/vocal-accompaniments/{job_id}")
+async def get_vocal_accompaniment(job_id: str) -> dict[str, Any]:
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Vocal accompaniment job not found or expired.")
+    result = None
+    if job["status"] == "succeeded":
+        result = {"clips": [
+            {"id": clip["id"], "title": clip["title"], "mimeType": clip["mimeType"], "downloadUrl": f"/api/audio/vocal-accompaniments/{job_id}/clips/{clip['id']}", "duration": clip.get("duration"), "tags": clip.get("tags")}
+            for clip in job["results"]
+        ]}
+    return {"jobId": job_id, "status": job["status"], "progress": job["progress"], "message": job["message"], **({"result": result} if result else {})}
+
+
+@app.get("/api/audio/vocal-accompaniments/{job_id}/clips/{clip_id}")
+async def download_vocal_accompaniment(job_id: str, clip_id: str) -> Response:
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Vocal accompaniment job not found or expired.")
+    if job["status"] != "succeeded":
+        raise HTTPException(status_code=409, detail="Vocal accompaniment is not ready.")
+    clip = next((item for item in job["results"] if item["id"] == clip_id), None)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Accompaniment clip not found.")
+    return Response(content=clip["data"], media_type=clip["mimeType"], headers={"Content-Disposition": f'attachment; filename="{clip["fileName"]}"', "Cache-Control": "no-store"})
+
+
 class StemSeparationRequest(BaseModel):
     variation: str = Field(default="six_stems_v1")
 

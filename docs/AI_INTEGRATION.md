@@ -115,6 +115,20 @@ This requires Eleven Music API access on the configured ElevenLabs account (the 
 
 The current gateway accepts source files up to 25 MB and conditions on a selected region no longer than 30 seconds. The generated result is capped at 25 MB and is retained locally in IndexedDB after download. The gateway's temporary job result remains in memory for 30 minutes.
 
+### SunoAPI vocal-conditioned accompaniment gateway (experimental)
+
+The local gateway now exposes a provider adapter for SunoAPI.org Add Instrumental:
+
+- POST /api/audio/vocal-accompaniments accepts a JSON uploadUrl plus title/style tags and generation controls.
+- GET /api/audio/vocal-accompaniments/{jobId} polls the local job.
+- GET /api/audio/vocal-accompaniments/{jobId}/clips/{clipId} downloads a completed result.
+
+Configure SUNOAPI_API_KEY in the server .env; the key never reaches browser code. Optional SUNOAPI_BASE_URL defaults to https://api.sunoapi.org. The provider endpoint requires a publicly accessible HTTPS source audio URL and title, tags, negativeTags, and callBackUrl fields. The gateway polls the documented record-info endpoint instead of relying on callbacks. The callback field is documented as required; confirm with SunoAPI support what valid callback target is accepted for polling-only use before making paid requests. Do not configure a fake callback URL in production.
+
+The gateway polls every 20 seconds, downloads completed audio promptly, and retains results in local memory for 30 minutes. SunoAPI documents V6, V6_WILD and V6_MINI models and 14-day provider-side result retention. Review provider pricing, retention and data-processing terms before uploading recordings. This first adapter milestone accepts an already-public HTTPS URL; it does not yet upload a local browser File to temporary storage or automatically add results to the DAW. Never make a private vocal recording publicly accessible without explicit consent.
+
+Official references: https://docs.sunoapi.org/suno-api/add-instrumental ; https://docs.sunoapi.org/suno-api/get-music-generation-details ; https://docs.sunoapi.org/suno-api/add-instrumental-callbacks
+
 ## Sample storage and provenance
 
 Generated sample bytes live in the separate IndexedDB database `vibe-wizard-audio-assets`, not in project JSON. The project stores a stable asset ID and filename. Each generated sample also stores its prompt, provider ID, job ID, and creation time so it can later be searched, regenerated, or transformed. Clearing browser site data removes local sample assets.
