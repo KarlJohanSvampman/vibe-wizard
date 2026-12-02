@@ -124,3 +124,10 @@ The spatial Instrument Controls panel is connected to the selected track's exist
 Controller trigger-ray and left-hand index/thumb pinch activate the controls. The adapter calls the same AudioEngine synth-settings method used by the desktop synth editor. The panel reflects the selected track's current settings. Controls are disabled while recording. For non-synth instrument families, the panel identifies the selected instrument and directs the user to its dedicated workstation editor; family-specific spatial controls are a later increment.
 
 Validate parameter feedback, hit-target alignment, and audible oscillator/filter changes on a physical Quest headset. This prototype does not claim headset validation.
+
+
+## VR Sample Browser
+
+The floating Sample Browser panel pages through the filtered local audio library, including imported, AI-generated, and AI-transformed assets. Previous/Next changes the selected asset; Preview uses the existing browser audio preview path; Assign replaces the source on the currently selected Sampler track through the existing AudioAssetStore and instrument-loading path.
+
+The panel displays the selected asset, origin, position in the list, and whether a Sampler track is available as the target. Assignment is blocked while recording or arrangement playback is active. The panel uses fixed hit targets rather than a scrolling DOM list so it remains usable in headset mode. Physical Meta Quest validation is still required.
