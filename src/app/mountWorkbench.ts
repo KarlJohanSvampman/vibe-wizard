@@ -112,6 +112,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   let repository: ProjectRepository = createProjectRepository();
   let persistenceReady = false;
   let audioReady = false;
+  let audioActivationPending = false;
   let isDesktopPlaying = false;
   let recordingTrackId: string | undefined;
   let spatialNoteId: string | undefined;
@@ -394,7 +395,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '  <div class="signal-row">',
     '    <span class="signal-dot" id="audio-status-dot"></span>',
     '    <span id="audio-status" role="status">Audio is stopped</span>',
-    '    <button class="action-button" id="enable-audio" type="button" disabled>Enable audio</button>',
+    '    <button class="action-button" id="enable-audio" type="button">Audio starts on first interaction</button>',
     '    <button class="action-button enter-vr-button" id="enter-vr" type="button" disabled>Enter VR</button>',
     '  </div>',
     '  <div class="project-toolbar">',
@@ -3949,6 +3950,25 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   }
 
   enableButton.addEventListener('click', () => void enableAudio().catch(() => undefined));
+
+  // Browsers require a user gesture before an AudioContext can be resumed.
+  // Treat the first ordinary interaction with the workbench as that gesture,
+  // so users do not need a separate "Enable audio" step.
+  const activateAudioFromGesture = (): void => {
+    if (audioReady || audioActivationPending) return;
+    audioActivationPending = true;
+    void enableAudio().then(() => {
+      window.removeEventListener('pointerdown', activateAudioFromGesture, true);
+      window.removeEventListener('keydown', activateAudioFromGesture, true);
+      enableButton.textContent = 'Audio enabled';
+    }).catch(() => {
+      audioActivationPending = false;
+      enableButton.textContent = 'Retry audio';
+      enableButton.disabled = false;
+    });
+  };
+  window.addEventListener('pointerdown', activateAudioFromGesture, true);
+  window.addEventListener('keydown', activateAudioFromGesture, true);
   enterVrButton.addEventListener('click', () => {
     stopDesktopTone();
     const audioStart = enableAudio();
