@@ -435,6 +435,27 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     }
     updateProjectUi();
     void persistProject().catch((error: unknown) => { if (projectStatus) projectStatus.textContent = error instanceof Error ? error.message : 'Could not save mixer changes.'; });
+  }, () => {
+    const track = activeTrack();
+    if (!track) return undefined;
+    const settings = synthEditorSettings.get(track.id) ?? { waveform: 'sawtooth' as OscillatorType, cutoff: 12000, resonance: 0.7 };
+    return { name: track.name, instrumentType: track.instrumentType, waveform: settings.waveform, cutoff: settings.cutoff, resonance: settings.resonance };
+  }, action => {
+    if (recorder.isRecording) return;
+    const track = activeTrack();
+    if (!track) return;
+    const current = synthEditorSettings.get(track.id) ?? { waveform: 'sawtooth' as OscillatorType, cutoff: 12000, resonance: 0.7 };
+    const waveforms: OscillatorType[] = ['sawtooth', 'square', 'triangle', 'sine'];
+    const next = { ...current };
+    if (action === 'waveform-next') next.waveform = waveforms[(waveforms.indexOf(current.waveform) + 1) % waveforms.length]!;
+    else if (action === 'waveform-previous') next.waveform = waveforms[(waveforms.indexOf(current.waveform) + waveforms.length - 1) % waveforms.length]!;
+    else if (action === 'cutoff-down') next.cutoff = Math.max(80, Math.round((current.cutoff - 500) / 10) * 10);
+    else if (action === 'cutoff-up') next.cutoff = Math.min(18000, Math.round((current.cutoff + 500) / 10) * 10);
+    else if (action === 'resonance-down') next.resonance = Math.max(0.1, Math.round((current.resonance - 0.1) * 10) / 10);
+    else if (action === 'resonance-up') next.resonance = Math.min(18, Math.round((current.resonance + 0.1) * 10) / 10);
+    synthEditorSettings.set(track.id, next);
+    resourceFor(track.id)?.instrument.setSynthSettings(next);
+    updateProjectUi();
   });
 
   const spatialAdapter = new ThereminSpatialAdapter(world, theremin, {
