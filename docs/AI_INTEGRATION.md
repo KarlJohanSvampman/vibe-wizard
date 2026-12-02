@@ -201,3 +201,8 @@ The browser-side generateDrumKit() workflow now connects the existing ElevenLabs
 5. Report per-pad progress to the calling UI.
 
 The workflow accepts an AudioGenerationProvider, so it is not coupled to ElevenLabs. API keys remain on the Python gateway. If a generation fails, assets already saved by that run are deleted from local storage; provider usage already incurred is not reversible. The workflow currently returns the assembled manifest and assets to its caller; it does not yet save the instrument manifest into project state, expose the builder UI, or wire the package into the live drum-pad instrument runtime. A UI should make the estimated provider usage clear before starting a full kit generation.
+
+
+### Prompt-to-Drum-Kit UI and playback
+
+Drum instrument tracks now expose a kit-style prompt builder in the Instrument editor. The workflow uses the configured provider-neutral audio-generation service to generate the standard 16-pad kit as independent one-shot samples, stores each sample in the existing IndexedDB audio asset library, and persists the MIDI-note-to-asset-ID mapping on the project track. Drum tracks load those samples into the shared Web Audio engine when audio is enabled or when a saved project is reopened. Mapped MIDI notes play their corresponding original-pitch sample; unmapped notes retain the built-in synthesized fallback. Regenerating a kit replaces the track mapping while leaving the previously generated audio assets available in the asset browser.

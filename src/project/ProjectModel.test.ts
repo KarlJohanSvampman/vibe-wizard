@@ -87,6 +87,15 @@ describe('project model', () => {
     } })).toThrow(/metadata|invalid/i);
   });
 
+  it('persists generated drum-kit sample mappings on the track and validates MIDI keys', () => {
+    const project = createDefaultProject('drums-main');
+    const drumTrack = addInstrumentTrack(project, 'Generated kit', 'drums-generated', new Date(), 'drums');
+    const track = drumTrack.tracks.find(item => item.id === drumTrack.activeTrackId)!;
+    const mapped = updateProjectTrack(drumTrack, track.id, { drumKitAssetIds: { '36': 'kick-asset', '38': 'snare-asset', '42': 'hat-asset' } });
+    expect(validateProjectSnapshot(mapped).tracks.find(item => item.id === track.id)?.drumKitAssetIds).toEqual({ '36': 'kick-asset', '38': 'snare-asset', '42': 'hat-asset' });
+    expect(() => validateProjectSnapshot({ ...mapped, tracks: mapped.tracks.map(item => ({ ...item, drumKitAssetIds: { '128': 'bad' } })) })).toThrow(/invalid track/i);
+  });
+
   it('creates a genuinely empty project and supports adding the first instrument', () => {
     const empty = createEmptyProject(new Date('2026-11-15T12:00:00.000Z'));
     expect(empty.tracks).toHaveLength(0);
