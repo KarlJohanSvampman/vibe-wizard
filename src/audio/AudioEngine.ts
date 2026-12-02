@@ -63,6 +63,7 @@ export class AudioEngine implements RackModule {
   private synthCutoff = 12000;
   private synthResonance = 0.7;
   private sampleBuffer: AudioBuffer | undefined;
+  private readonly drumSampleBuffers = new Map<number, AudioBuffer>();
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
     loopStart: 0, loopEnd: 1, rootNote: 60, playbackMode: 'gate',
@@ -157,6 +158,21 @@ export class AudioEngine implements RackModule {
     this.stopAudition();
     this.sampleBuffer = undefined;
   }
+
+  /** Decode independently mapped one-shot drum samples on the shared project AudioContext. */
+  async loadDrumKitSamples(samples: readonly { pitch: number; data: ArrayBuffer }[]): Promise<void> {
+    if (this.instrumentType !== 'drums') throw new Error('Drum kit samples can only be loaded into a drum instrument.');
+    const context = this.runtime.requireContext();
+    const decoded = await Promise.all(samples.map(async sample => {
+      if (!Number.isInteger(sample.pitch) || sample.pitch < 0 || sample.pitch > 127) throw new Error('Drum sample MIDI pitch must be between 0 and 127.');
+      return [sample.pitch, await context.decodeAudioData(sample.data.slice(0))] as const;
+    }));
+    this.drumSampleBuffers.clear();
+    for (const [pitch, buffer] of decoded) this.drumSampleBuffers.set(pitch, buffer);
+  }
+
+  clearDrumKitSamples(): void { this.drumSampleBuffers.clear(); }
+  get hasDrumKitSamples(): boolean { return this.drumSampleBuffers.size > 0; }
 
   /** Decode one user-provided sample on the shared project AudioContext. */
   async loadSample(data: ArrayBuffer): Promise<void> {
@@ -277,6 +293,18 @@ export class AudioEngine implements RackModule {
       });
       envelope.gain.setTargetAtTime(Math.max(0.0001, amplitude * 0.17), startTime + 0.22, 0.52);
     } else if (this.instrumentType === 'drums') {
+      const mappedDrum = this.drumSampleBuffers.get(pitch);
+      if (mappedDrum) {
+        const sample = context.createBufferSource();
+        sample.buffer = mappedDrum;
+        sample.connect(envelope);
+        sources.push(sample);
+        nodes.push(sample);
+        const fadeSeconds = Math.min(0.012, mappedDrum.duration * 0.25);
+        envelope.gain.setValueAtTime(amplitude, startTime);
+        envelope.gain.setValueAtTime(amplitude, startTime + Math.max(0, mappedDrum.duration - fadeSeconds));
+        envelope.gain.linearRampToValueAtTime(0.0001, startTime + mappedDrum.duration);
+      } else {
       const addNoise = (
         filterType: BiquadFilterType,
         frequency: number,
@@ -321,6 +349,7 @@ export class AudioEngine implements RackModule {
         tom.frequency.exponentialRampToValueAtTime(base * 0.72, startTime + 0.2);
         envelope.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.38);
         sourceStopTimes.set(tom, startTime + 0.4);
+      }
       }
     } else if (this.sampleBuffer) {
       const sample = context.createBufferSource();
