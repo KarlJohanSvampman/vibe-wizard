@@ -64,6 +64,7 @@ export class AudioEngine implements RackModule {
   private synthResonance = 0.7;
   private sampleBuffer: AudioBuffer | undefined;
   private readonly drumSampleBuffers = new Map<number, AudioBuffer>();
+  private readonly keyboardSampleBuffers = new Map<number, AudioBuffer>();
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
     loopStart: 0, loopEnd: 1, rootNote: 60, playbackMode: 'gate',
@@ -172,6 +173,17 @@ export class AudioEngine implements RackModule {
   }
 
   clearDrumKitSamples(): void { this.drumSampleBuffers.clear(); }
+  async loadKeyboardSamples(samples: readonly { rootNote: number; data: ArrayBuffer }[]): Promise<void> {
+    if (this.instrumentType !== 'piano') throw new Error('Keyboard samples can only be loaded into a piano instrument.');
+    const context = this.runtime.requireContext();
+    const decoded = await Promise.all(samples.map(async item => {
+      if (!Number.isInteger(item.rootNote) || item.rootNote < 0 || item.rootNote > 127) throw new Error('Keyboard sample root note must be between 0 and 127.');
+      return [item.rootNote, await context.decodeAudioData(item.data.slice(0))] as const;
+    }));
+    this.keyboardSampleBuffers.clear();
+    for (const [rootNote, buffer] of decoded) this.keyboardSampleBuffers.set(rootNote, buffer);
+  }
+  get hasKeyboardSamples(): boolean { return this.keyboardSampleBuffers.size > 0; }
   get hasDrumKitSamples(): boolean { return this.drumSampleBuffers.size > 0; }
 
   /** Decode one user-provided sample on the shared project AudioContext. */
@@ -285,6 +297,12 @@ export class AudioEngine implements RackModule {
 
     if (this.instrumentType === 'synth') {
       addOscillator(this.synthWaveform, 1);
+    } else if (this.instrumentType === 'piano' && this.keyboardSampleBuffers.size > 0) {
+      const nearest = [...this.keyboardSampleBuffers.entries()].sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch))[0]!;
+      const sample = context.createBufferSource(); sample.buffer = nearest[1]; sample.loop = true;
+      sample.playbackRate.setValueAtTime(midiToFrequency(pitch) / midiToFrequency(nearest[0]), startTime);
+      sample.connect(envelope); sources.push(sample); nodes.push(sample);
+      pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
     } else if (this.instrumentType === 'piano') {
       // A compact additive piano model: the fundamental dominates while
       // upper harmonics provide the bright attack of a struck string.
