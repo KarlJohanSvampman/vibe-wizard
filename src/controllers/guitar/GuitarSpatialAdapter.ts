@@ -107,12 +107,23 @@ export class GuitarSpatialAdapter {
         this.leftWorld.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
         this.world.player.updateMatrixWorld(true); this.world.player.localToWorld(this.leftWorld);
         const local = this.root.worldToLocal(this.leftWorld.clone());
-        let nearest = -1, distance = 0.085;
-        this.pads.forEach((pad, index) => { const d = pad.position.distanceTo(local); if (d < distance) { distance = d; nearest = index; } });
-        if (nearest >= 0 && nearest !== this.lastChordIndex) {
-          this.lastChordIndex = nearest;
-          this.guitar.selectChord(this.guitar.chords[nearest]!.id);
-          this.pads.forEach((pad, index) => (pad.material as MeshBasicMaterial).color.setHex(index === nearest ? 0xffb347 : 0x66558a));
+        const onFretboard = Math.abs(local.x) < 0.06 && local.y >= 0.07 && local.y <= 0.79 && local.z > 0.015 && local.z < 0.2;
+        if (onFretboard) {
+          const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
+          const normalized = Math.max(0, Math.min(1, (0.79 - local.y) / 0.72));
+          const fret = Math.max(0, Math.min(8, Math.round(-12 * Math.log2(Math.max(0.01, 1 - normalized * (1 - Math.pow(2, -8 / 12)))))));
+          if (this.guitar.getFret(stringIndex) !== fret) {
+            this.guitar.setFret(stringIndex, fret);
+            this.onStrum?.('Fret ' + fret + ' · string ' + (stringIndex + 1));
+          }
+        } else {
+          let nearest = -1, distance = 0.085;
+          this.pads.forEach((pad, index) => { const d = pad.position.distanceTo(local); if (d < distance) { distance = d; nearest = index; } });
+          if (nearest >= 0 && nearest !== this.lastChordIndex) {
+            this.lastChordIndex = nearest;
+            this.guitar.selectChord(this.guitar.chords[nearest]!.id);
+            this.pads.forEach((pad, index) => (pad.material as MeshBasicMaterial).color.setHex(index === nearest ? 0xffb347 : 0x66558a));
+          }
         }
       }
     }

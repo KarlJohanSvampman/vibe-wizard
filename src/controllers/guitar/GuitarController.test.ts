@@ -20,6 +20,27 @@ describe('GuitarController', () => {
     expect(guitar.endStrum(0, 0.3, 1.15)?.direction).toBe('down');
     expect(emit).toHaveBeenCalled();
   });
+  it('maps individual string and fret positions to chromatic MIDI notes', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 2 });
+    expect(guitar.noteAt(0, 0)).toBe(40);
+    expect(guitar.noteAt(5, 0)).toBe(64);
+    guitar.setFret(0, 3);
+    guitar.setFret(5, 12);
+    expect(guitar.getFret(0)).toBe(3);
+    expect(guitar.pluckString(0, 0.8, 2)).toBe(43);
+    expect(guitar.pluckString(5, 0.8, 2)).toBe(76);
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ kind: 'note-on', pitch: 43 }));
+    expect(() => guitar.setFret(6, 1)).toThrow(/string must be between/);
+    expect(() => guitar.setFret(0, 25)).toThrow(/fret must be between/);
+  });
+  it('can pluck an explicitly selected fret without changing the chord selector', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 3 });
+    expect(guitar.pluckFret(1, 2, 0.6, 3)).toBe(47);
+    expect(guitar.selectedChord.id).toBe('open');
+    expect(guitar.getFret(1)).toBe(2);
+  });
   it('allows chord assignments and rejects invalid buttons', () => {
     const guitar = new GuitarController({ sourceId: 'g', emit: () => undefined });
     guitar.assignChord(5, 'c');

@@ -32,6 +32,8 @@ export class GuitarController {
   private activeNotes = new Set<string>();
   private swipeStart?: { x: number; y: number; time: number };
   private noteSequence = 0;
+  private readonly openStringTuning = [40, 45, 50, 55, 59, 64] as const;
+  private readonly pressedFrets = [0, 0, 0, 0, 0, 0];
   private readonly now: () => number;
 
   constructor(private readonly options: GuitarControllerOptions) { this.now = options.now ?? (() => performance.now() / 1000); }
@@ -57,12 +59,31 @@ export class GuitarController {
     return { direction, intensity, velocity, chord, stringPitches: chord.midiNotes };
   }
 
-  /** Pluck a single string (0 = lowest-pitched/low-E string). */
+  /** Set a fretted position for one string; fret 0 is open, 1–24 are playable. */
+  setFret(stringIndex: number, fret: number): void {
+    if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) throw new Error('Guitar string must be between 0 and 5.');
+    if (!Number.isInteger(fret) || fret < 0 || fret > 24) throw new Error('Guitar fret must be between 0 and 24.');
+    this.pressedFrets[stringIndex] = fret;
+  }
+  getFret(stringIndex: number): number {
+    if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) throw new Error('Guitar string must be between 0 and 5.');
+    return this.pressedFrets[stringIndex]!;
+  }
+  noteAt(stringIndex: number, fret = this.getFret(stringIndex)): number {
+    if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) throw new Error('Guitar string must be between 0 and 5.');
+    if (!Number.isInteger(fret) || fret < 0 || fret > 24) throw new Error('Guitar fret must be between 0 and 24.');
+    return this.openStringTuning[stringIndex]! + fret;
+  }
+  /** Pluck a string using its currently fretted position (0 = low E). */
   pluckString(stringIndex: number, intensity = 0.7, timestamp = this.now()): number | undefined {
-    const pitch = this.selectedChord.midiNotes[stringIndex];
-    if (pitch === undefined) return undefined;
+    if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) return undefined;
+    const pitch = this.noteAt(stringIndex);
     this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, 0.34);
     return pitch;
+  }
+  pluckFret(stringIndex: number, fret: number, intensity = 0.7, timestamp = this.now()): number {
+    this.setFret(stringIndex, fret);
+    return this.pluckString(stringIndex, intensity, timestamp)!;
   }
 
   /** Down-strums play low-to-high; up-strums play high-to-low with a velocity contour. */
