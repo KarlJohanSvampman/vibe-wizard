@@ -883,8 +883,8 @@ export function validateProjectSnapshot(value: unknown): ProjectSnapshot {
       (item.instrumentType !== undefined && !isInstrumentType(item.instrumentType)) ||
       (item.sampleAssetId !== undefined && typeof item.sampleAssetId !== 'string') ||
       (item.sampleFileName !== undefined && typeof item.sampleFileName !== 'string') ||
-      (item.drumKitAssetIds !== undefined && (!isRecord(item.drumKitAssetIds) ||
-      (item.keyboardSampleAssetIds !== undefined && (!isRecord(item.keyboardSampleAssetIds) || Object.entries(item.keyboardSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) || Object.entries(item.drumKitAssetIds).some(([pitch, assetId]) => !/^\\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
+      (item.drumKitAssetIds !== undefined && (!isRecord(item.drumKitAssetIds) || Object.entries(item.drumKitAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
+      (item.keyboardSampleAssetIds !== undefined && (!isRecord(item.keyboardSampleAssetIds) || Object.entries(item.keyboardSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
       (item.samplerSettings !== undefined && (!isRecord(item.samplerSettings) ||
         !finiteNumber(item.samplerSettings.startPosition) || item.samplerSettings.startPosition < 0 || item.samplerSettings.startPosition >= 1 ||
         !finiteNumber(item.samplerSettings.endPosition) || item.samplerSettings.endPosition > 1 || item.samplerSettings.endPosition <= item.samplerSettings.startPosition ||
