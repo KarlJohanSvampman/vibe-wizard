@@ -41,6 +41,27 @@ describe('GuitarController', () => {
     expect(guitar.selectedChord.id).toBe('open');
     expect(guitar.getFret(1)).toBe(2);
   });
+  it('shortens note gates while palm muted without changing velocity', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 4 });
+    guitar.setPalmMuted(true);
+    expect(guitar.isPalmMuted).toBe(true);
+    guitar.pluckString(0, 0.7, 4);
+    expect(emit.mock.calls[0]?.[0]).toMatchObject({ kind: 'note-on', velocity: 0.7, timestamp: 4 });
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 4.085 });
+    emit.mockClear();
+    guitar.setPalmMuted(false);
+    expect(guitar.isPalmMuted).toBe(false);
+    guitar.pluckString(0, 0.7, 5);
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 5.34 });
+  });
+  it('applies palm muting to strummed notes as well as individual plucks', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 6 });
+    guitar.setPalmMuted(true);
+    guitar.strum(undefined, 0.8, 6);
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 6.075 });
+  });
   it('allows chord assignments and rejects invalid buttons', () => {
     const guitar = new GuitarController({ sourceId: 'g', emit: () => undefined });
     guitar.assignChord(5, 'c');
