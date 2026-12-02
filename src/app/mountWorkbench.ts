@@ -9,6 +9,7 @@ import { AudioEffectChain } from '../rack/AudioEffectChain.js';
 import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
+import { generateKeyboardInstrument } from '../audio/KeyboardInstrumentGeneration.js';
 import { DEFAULT_DRUM_PADS } from '../audio/DrumKitPreset.js';
 import { getInstrumentLabel, isInstrumentType } from '../audio/InstrumentTypes.js';
 import type { InstrumentType } from '../audio/InstrumentTypes.js';
@@ -207,6 +208,14 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     resources.instrument.connectOutput(resources.bus.inputNode);
     await Promise.all([instrumentStart, busStart]);
     await syncTrackEffects(track);
+    if (track.instrumentType === 'piano' && track.keyboardSampleAssetIds && !resources.instrument.hasKeyboardSamples) {
+      const mapped = await Promise.all(Object.entries(track.keyboardSampleAssetIds).map(async ([rootNote, assetId]) => {
+        const asset = await sampleAssets.load(assetId);
+        if (!asset) throw new Error('Missing keyboard sample asset for MIDI note ' + rootNote + '.');
+        return { rootNote: Number(rootNote), data: asset.data };
+      }));
+      await resources.instrument.loadKeyboardSamples(mapped);
+    }
     if (track.instrumentType === 'drums' && track.drumKitAssetIds && !resources.instrument.hasDrumKitSamples) {
       const mapped = await Promise.all(Object.entries(track.drumKitAssetIds).map(async ([pitch, assetId]) => {
         const asset = await sampleAssets.load(assetId);
@@ -1684,6 +1693,40 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           });
           builder.append(builderTitle, promptLabel, generate, status);
           instrumentEditor.append(builder);
+        }
+        if (selectedTrack.instrumentType === 'piano') {
+          const builder = document.createElement('section'); builder.className = 'drum-kit-builder keyboard-instrument-builder';
+          const heading = document.createElement('h4'); heading.textContent = '✧ Generate a sampled keyboard instrument';
+          const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.maxLength = 120; nameInput.value = selectedTrack.name + ' Custom'; nameInput.placeholder = 'Instrument name';
+          const prompt = document.createElement('textarea'); prompt.rows = 2; prompt.maxLength = 2000;
+          prompt.value = 'Warm felt grand piano, intimate close-miked recording, soft hammer attack, rich natural sustain, realistic acoustic character';
+          const generate = document.createElement('button'); generate.type = 'button'; generate.className = 'transport-button';
+          generate.textContent = selectedTrack.keyboardSampleAssetIds ? 'Regenerate keyboard samples' : 'Generate sampled instrument';
+          const status = document.createElement('p'); status.className = 'ai-generation-status'; status.setAttribute('role', 'status');
+          status.textContent = selectedTrack.keyboardSampleAssetIds ? 'Generated keyboard samples are linked to this project track.' : 'Creates five octave-spaced notes and maps them across the keyboard.';
+          generate.addEventListener('click', () => {
+            const endpoint = aiServiceUrlInput.value.trim();
+            if (!endpoint || !prompt.value.trim() || !nameInput.value.trim()) { status.textContent = 'Set the AI audio service URL and enter an instrument name and prompt.'; return; }
+            if (recorder.isRecording || anyTransportPlaying() || generationAbortController) return;
+            const controller = new AbortController(); generationAbortController = controller; generate.disabled = true;
+            void (async () => {
+              try {
+                const generated = await generateKeyboardInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
+                  { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
+                  progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
+                const keyboardSampleAssetIds: Record<string, string> = {};
+                for (const zone of generated.instrument.zones) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+                const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared while samples were generating.');
+                const resources = ensureTrackRuntime(track, false);
+                if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                await persistProject(); await refreshAssetBrowser();
+                status.textContent = 'Instrument ready: five sampled notes mapped across the playable keyboard.'; updateProjectUi();
+              } catch (error) { status.textContent = error instanceof Error ? error.message : 'Keyboard instrument generation failed.'; }
+              finally { generationAbortController = undefined; generate.disabled = false; updateProjectUi(); }
+            })();
+          });
+          builder.append(heading, nameInput, prompt, generate, status); instrumentEditor.append(builder);
         }
       } else {
         const title = document.createElement('h3'); title.textContent = 'Sampler instrument';
