@@ -115,3 +115,12 @@ The spatial Track Mixer panel now controls the selected project track through th
 Both controller trigger-ray selection and left-hand index/thumb pinch activate the spatial hit targets. Track selection and mix changes refresh the workstation UI and persist through the existing project repository. Changes are disabled while recording to avoid modifying the mix during an active take.
 
 This first mixer increment uses deliberate step controls rather than continuous draggable faders; finer direct manipulation and per-track multi-strip layouts can follow after the basic Quest interaction is validated. The panel does not create a second mixer or audio path. Verify controller-ray alignment, pinch target reach, state feedback, and audible level/pan/mute/solo behavior on a physical Quest headset.
+
+
+## VR Instrument Controls — prototype 04
+
+The spatial Instrument Controls panel is connected to the selected track's existing synth editor settings. For synth tracks it shows the oscillator waveform, filter cutoff, and resonance. Previous/Next cycles through the existing oscillator choices (sawtooth, square, triangle, sine); cutoff changes in 500 Hz steps within the desktop editor's 80–18,000 Hz range; resonance changes in 0.1 steps within its 0.1–18 range.
+
+Controller trigger-ray and left-hand index/thumb pinch activate the controls. The adapter calls the same AudioEngine synth-settings method used by the desktop synth editor. The panel reflects the selected track's current settings. Controls are disabled while recording. For non-synth instrument families, the panel identifies the selected instrument and directs the user to its dedicated workstation editor; family-specific spatial controls are a later increment.
+
+Validate parameter feedback, hit-target alignment, and audible oscillator/filter changes on a physical Quest headset. This prototype does not claim headset validation.
