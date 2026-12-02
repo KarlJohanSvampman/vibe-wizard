@@ -299,6 +299,10 @@ async def _run_suno_vocal_accompaniment(job_id: str, request: VocalAccompaniment
         return
     base_url = os.getenv("SUNOAPI_BASE_URL", "https://api.sunoapi.org").rstrip("/")
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    callback_url = os.getenv("SUNOAPI_CALLBACK_URL", "").strip()
+    if not callback_url.startswith("https://"):
+        job.update(status="failed", progress=0, message="Set SUNOAPI_CALLBACK_URL to a publicly reachable HTTPS callback URL; SunoAPI requires this field even when we poll task status.")
+        return
     payload = {
         "uploadUrl": request.upload_url,
         "title": request.title,
@@ -311,7 +315,7 @@ async def _run_suno_vocal_accompaniment(job_id: str, request: VocalAccompaniment
         "variety": request.variety,
         # No callback URL: local development gateway is not publicly reachable.
         # Poll record-info instead.
-        "callBackUrl": os.getenv("SUNOAPI_CALLBACK_URL", "https://example.invalid/vibe-wizard-callback"),
+        "callBackUrl": callback_url,
     }
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15), follow_redirects=False) as client:
