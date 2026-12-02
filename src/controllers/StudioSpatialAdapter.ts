@@ -42,6 +42,13 @@ export class StudioSpatialAdapter {
   private menuTrackId?: string;
   private menuRows: Array<{ label: string; value: string }> = [];
   private readonly representationGroups = new Map<number, Group>();
+  private readonly vrPanelButtons: Mesh[] = [];
+  private readonly vrPanels = new Map<string, Group>();
+  private vrToolbar?: Group;
+  private vrToolbarCanvas?: HTMLCanvasElement;
+  private vrToolbarTexture?: CanvasTexture;
+  private readonly vrPanelState = new Map<string, boolean>([['transport', true], ['mixer', false], ['instrument', false], ['samples', false]]);
+
   private lastScratchNormalized = -1;
   private lastScratchAt = 0;
   private readonly stopFrame: () => void;
@@ -56,6 +63,7 @@ export class StudioSpatialAdapter {
     this.buildTurntable();
     this.buildSlots();
     this.buildMenu();
+    this.buildVrWorkspace();
     world.scene.add(this.root);
     this.stopVisibility = world.visibilityState.subscribe(state => { this.root.visible = state !== VisibilityState.NonImmersive; this.roomRoot.visible = this.root.visible; });
     this.stopFrame = world.onXRFrame(frame => this.update(frame));
@@ -81,6 +89,72 @@ export class StudioSpatialAdapter {
     if (this.menu) { this.root.remove(this.menu); this.disposeGroup(new Group().add(this.menu)); this.menu = undefined; }
     for (const group of this.representationGroups.values()) { this.root.remove(group); this.disposeGroup(group); }
     this.representationGroups.clear();
+    for (const panel of this.vrPanels.values()) this.disposeGroup(panel);
+    this.vrPanels.clear();
+    if (this.vrToolbar) this.disposeGroup(this.vrToolbar);
+    this.vrToolbarTexture?.dispose();
+  }
+
+
+  /** Compact spatial launcher with selectable VR panel surfaces. */
+  private buildVrWorkspace(): void {
+    const toolbar = new Group(); toolbar.name = 'vr-workspace-toolbar';
+    const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 256;
+    const context = canvas.getContext('2d'); if (!context) return;
+    this.vrToolbarCanvas = canvas;
+    this.vrToolbarTexture = new CanvasTexture(canvas); this.vrToolbarTexture.colorSpace = 'srgb';
+    const background = new Mesh(new PlaneGeometry(0.92, 0.23), new MeshBasicMaterial({ map: this.vrToolbarTexture, transparent: true, side: 2, depthWrite: false }));
+    toolbar.add(background);
+    (['transport','mixer','instrument','samples'] as const).forEach((id,index) => {
+      const hit = new Mesh(new PlaneGeometry(0.205,0.16),new MeshBasicMaterial({transparent:true,opacity:0.001,side:2,depthWrite:false}));
+      hit.position.set(-0.345+index*0.23,-0.015,0.002); hit.userData.vrPanelId=id; toolbar.add(hit); this.vrPanelButtons.push(hit);
+    });
+    this.vrToolbar=toolbar; this.root.add(toolbar);
+    const specs=[
+      {id:'transport',title:'TRANSPORT',detail:'Playback and recording controls',color:0x263e50},
+      {id:'mixer',title:'TRACK MIXER',detail:'Track levels · mute · solo',color:0x344052},
+      {id:'instrument',title:'INSTRUMENT',detail:'Selected instrument controls',color:0x443650},
+      {id:'samples',title:'SAMPLE BROWSER',detail:'Browse and load sound assets',color:0x315044},
+    ];
+    specs.forEach((spec,index)=>{
+      const panel=new Group(); panel.name='vr-panel-'+spec.id;
+      const frame=new Mesh(new BoxGeometry(0.72,0.42,0.018),new MeshBasicMaterial({color:spec.color,transparent:true,opacity:0.94}));
+      frame.position.z=-0.01; panel.add(frame);
+      const panelCanvas=document.createElement('canvas'); panelCanvas.width=768; panelCanvas.height=384;
+      const ctx=panelCanvas.getContext('2d');
+      if(ctx){
+        ctx.fillStyle='#111923';ctx.fillRect(0,0,768,384);
+        ctx.fillStyle='#73e6b0';ctx.font='bold 38px sans-serif';ctx.fillText(spec.title,32,64);
+        ctx.fillStyle='#dce7ef';ctx.font='26px sans-serif';ctx.fillText(spec.detail,32,120);
+        ctx.fillStyle='#8797a8';ctx.font='20px sans-serif';ctx.fillText('VR panel surface · controls are being connected',32,180);
+        const texture=new CanvasTexture(panelCanvas);texture.colorSpace='srgb';
+        const surface=new Mesh(new PlaneGeometry(0.69,0.345),new MeshBasicMaterial({map:texture,side:2}));
+        surface.position.z=0.001;panel.add(surface);
+      }
+      panel.position.set((index%2)*0.42-0.21,-0.08-Math.floor(index/2)*0.32,-0.34);
+      panel.visible=this.vrPanelState.get(spec.id)??false;this.vrPanels.set(spec.id,panel);this.root.add(panel);
+    });
+    this.renderVrToolbar();
+  }
+
+  private renderVrToolbar(): void {
+    const ctx=this.vrToolbarCanvas?.getContext('2d');if(!ctx)return;
+    ctx.clearRect(0,0,1024,256);ctx.fillStyle='rgba(10,17,25,0.96)';ctx.fillRect(0,0,1024,256);
+    ctx.strokeStyle='#62e6aa';ctx.lineWidth=5;ctx.strokeRect(4,4,1016,248);
+    const labels=[['TRANSPORT','transport'],['MIXER','mixer'],['INSTRUMENT','instrument'],['SAMPLES','samples']] as const;
+    labels.forEach(([label,id],index)=>{
+      const x=24+index*250;const open=this.vrPanelState.get(id)??false;
+      ctx.fillStyle=open?'#286b52':'#273747';ctx.fillRect(x,42,224,166);
+      ctx.fillStyle='#f0f7f4';ctx.font='bold 27px sans-serif';ctx.textAlign='center';ctx.fillText(label,x+112,135);
+      ctx.fillStyle=open?'#8df0bc':'#a7b5c3';ctx.font='18px sans-serif';ctx.fillText(open?'OPEN':'ADD PANEL',x+112,172);
+    });
+    if(this.vrToolbarTexture)this.vrToolbarTexture.needsUpdate=true;
+  }
+
+  private toggleVrPanel(id:string):void {
+    const panel=this.vrPanels.get(id);if(!panel)return;
+    const visible=!(this.vrPanelState.get(id)??false);this.vrPanelState.set(id,visible);
+    panel.visible=visible;this.renderVrToolbar();
   }
 
   private buildRoom(): void {
@@ -318,6 +392,11 @@ export class StudioSpatialAdapter {
       const pinching = point.distanceTo(thumb) < 0.028;
       const pinchStarted = pinching && !this.leftWasPinching;
       this.leftWasPinching = pinching;
+      if (this.vrToolbar) {
+        const toolbarLocal=this.vrToolbar.worldToLocal(point.clone());
+        const buttonIndex=Math.floor((toolbarLocal.x+0.46)/0.23);
+        if(pinchStarted&&Math.abs(toolbarLocal.y+0.015)<0.085&&Math.abs(toolbarLocal.x)<0.46&&buttonIndex>=0&&buttonIndex<4){this.toggleVrPanel((['transport','mixer','instrument','samples'] as const)[buttonIndex]!);this.slotPinchConsumed=true;return;}
+      }
       if (this.menu?.visible) {
         if (pinchStarted) this.selectMenuRow(local);
         this.slotGroups.forEach((slot,index)=>{const fill=slot.children[0] as Mesh;(fill.material as MeshBasicMaterial).opacity=index===this.menuSlotIndex?0.16:0.075;});
@@ -497,6 +576,8 @@ export class StudioSpatialAdapter {
           this.world.player.getWorldQuaternion(this.controllerQuaternion);
           this.controllerDirection.applyQuaternion(this.controllerQuaternion).normalize();
           this.controllerRaycaster.ray.direction.copy(this.controllerDirection);
+          const toolbarHit=this.vrToolbar?this.controllerRaycaster.intersectObjects(this.vrPanelButtons,false)[0]?.object:undefined;
+          if(toolbarHit){this.toggleVrPanel(String(toolbarHit.userData.vrPanelId));this.controllerTriggerDown.set(hand,pressed);continue;}
           if (this.menu?.visible) {
             const menuHit = this.controllerRaycaster.intersectObject(this.menu, false)[0];
             if (menuHit?.uv) this.selectMenuChoice(Math.floor(((1 - menuHit.uv.y) * 768 - 112) / 86));
