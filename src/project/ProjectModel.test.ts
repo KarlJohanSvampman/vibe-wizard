@@ -96,6 +96,13 @@ describe('project model', () => {
     expect(() => validateProjectSnapshot({ ...mapped, tracks: mapped.tracks.map(item => ({ ...item, drumKitAssetIds: { '128': 'bad' } })) })).toThrow(/invalid track/i);
   });
 
+  it('persists generated keyboard sample mappings and validates MIDI keys', () => {
+    const project = createDefaultProject('keys-main');
+    const withSamples = updateProjectTrack(project, project.activeTrackId, { keyboardSampleAssetIds: { '36': 'low-c', '60': 'middle-c', '84': 'high-c' } });
+    expect(validateProjectSnapshot(withSamples).tracks[0]?.keyboardSampleAssetIds).toEqual({ '36': 'low-c', '60': 'middle-c', '84': 'high-c' });
+    expect(() => validateProjectSnapshot({ ...withSamples, tracks: withSamples.tracks.map(item => ({ ...item, keyboardSampleAssetIds: { '130': 'bad' } })) })).toThrow(/invalid track/i);
+  });
+
   it('creates a genuinely empty project and supports adding the first instrument', () => {
     const empty = createEmptyProject(new Date('2026-11-15T12:00:00.000Z'));
     expect(empty.tracks).toHaveLength(0);
