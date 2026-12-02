@@ -188,3 +188,16 @@ For realistic sampled instruments, use multiple velocity layers for keyboards an
 ### First instrument target: prompt-generated drum kits
 
 `src/audio/DrumKitPreset.ts` defines a GM-compatible starter pad map and expands a single kit/style prompt into one isolated one-shot generation brief per pad. The initial layout includes kick, side stick, snare variants, clap, closed/open/pedal hats, toms, crash, ride, ride bell and percussion. Each generated hit is intended to become its own audio asset and then a one-shot sample zone in an `InstrumentPackage`, addressed by the pad's MIDI note. This is a generation-plan/data layer only: it does not yet invoke a paid audio provider, create audio files, or expose a drum-kit builder UI.
+
+
+### Prompt-generated drum kit execution workflow
+
+The browser-side generateDrumKit() workflow now connects the existing ElevenLabs SFX-backed AudioGenerationProvider to the drum-kit plan and sample store:
+
+1. Expand the kit/style prompt into one isolated SFX prompt per configured pad.
+2. Generate each hit independently (default two concurrent requests; configurable up to four).
+3. Store each returned audio file in the existing IndexedDB asset store with provider/job/prompt provenance.
+4. Assemble a drum-pad InstrumentPackage with one one-shot MIDI zone per pad.
+5. Report per-pad progress to the calling UI.
+
+The workflow accepts an AudioGenerationProvider, so it is not coupled to ElevenLabs. API keys remain on the Python gateway. If a generation fails, assets already saved by that run are deleted from local storage; provider usage already incurred is not reversible. The workflow currently returns the assembled manifest and assets to its caller; it does not yet save the instrument manifest into project state, expose the builder UI, or wire the package into the live drum-pad instrument runtime. A UI should make the estimated provider usage clear before starting a full kit generation.
