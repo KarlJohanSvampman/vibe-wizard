@@ -10,6 +10,7 @@ import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
 import { generateKeyboardInstrument } from '../audio/KeyboardInstrumentGeneration.js';
+import { generateFrettedInstrument } from '../audio/FrettedInstrumentGeneration.js';
 import { DEFAULT_DRUM_PADS } from '../audio/DrumKitPreset.js';
 import { getInstrumentLabel, isInstrumentType } from '../audio/InstrumentTypes.js';
 import type { InstrumentType } from '../audio/InstrumentTypes.js';
@@ -215,6 +216,14 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         return { rootNote: Number(rootNote), data: asset.data };
       }));
       await resources.instrument.loadKeyboardSamples(mapped);
+    }
+    if (track.frettedSampleAssetIds && !resources.instrument.hasFrettedSamples) {
+      const mapped = await Promise.all(Object.entries(track.frettedSampleAssetIds).map(async ([rootNote, assetId]) => {
+        const asset = await sampleAssets.load(assetId);
+        if (!asset) throw new Error('Missing fretted sample asset for MIDI note ' + rootNote + '.');
+        return { rootNote: Number(rootNote), data: asset.data };
+      }));
+      await resources.instrument.loadFrettedSamples(mapped);
     }
     if (track.instrumentType === 'drums' && track.drumKitAssetIds && !resources.instrument.hasDrumKitSamples) {
       const mapped = await Promise.all(Object.entries(track.drumKitAssetIds).map(async ([pitch, assetId]) => {
@@ -1723,6 +1732,40 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 await persistProject(); await refreshAssetBrowser();
                 status.textContent = 'Instrument ready: five sampled notes mapped across the playable keyboard.'; updateProjectUi();
               } catch (error) { status.textContent = error instanceof Error ? error.message : 'Keyboard instrument generation failed.'; }
+              finally { generationAbortController = undefined; generate.disabled = false; updateProjectUi(); }
+            })();
+          });
+          builder.append(heading, nameInput, prompt, generate, status); instrumentEditor.append(builder);
+        }
+        {
+          const builder = document.createElement('section'); builder.className = 'drum-kit-builder keyboard-instrument-builder';
+          const heading = document.createElement('h4'); heading.textContent = '✧ Generate a fretted guitar';
+          const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.maxLength = 120; nameInput.value = selectedTrack.name + ' Guitar'; nameInput.placeholder = 'Instrument name';
+          const prompt = document.createElement('textarea'); prompt.rows = 2; prompt.maxLength = 2000;
+          prompt.value = 'Warm, expressive electric guitar, natural pick attack, clear string identity, dry studio recording';
+          const generate = document.createElement('button'); generate.type = 'button'; generate.className = 'transport-button';
+          generate.textContent = selectedTrack.frettedSampleAssetIds ? 'Regenerate guitar strings' : 'Generate guitar strings';
+          const status = document.createElement('p'); status.className = 'ai-generation-status'; status.setAttribute('role', 'status');
+          status.textContent = selectedTrack.frettedSampleAssetIds ? 'Six open-string samples are linked to this track.' : 'Creates six open-string samples for the existing guitar fretboard and strum controller.';
+          generate.addEventListener('click', () => {
+            const endpoint = aiServiceUrlInput.value.trim();
+            if (!endpoint || !prompt.value.trim() || !nameInput.value.trim()) { status.textContent = 'Set the AI audio service URL and enter an instrument name and prompt.'; return; }
+            if (recorder.isRecording || anyTransportPlaying() || generationAbortController) return;
+            const controller = new AbortController(); generationAbortController = controller; generate.disabled = true;
+            void (async () => {
+              try {
+                const generated = await generateFrettedInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
+                  { id: 'fretted-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
+                  progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
+                const frettedSampleAssetIds: Record<string, string> = {};
+                for (const zone of generated.instrument.zones) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+                const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Guitar track disappeared while samples were generating.');
+                const resources = ensureTrackRuntime(track, false);
+                if (audioReady) await resources.instrument.loadFrettedSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                await persistProject(); await refreshAssetBrowser();
+                status.textContent = 'Guitar ready: six open strings mapped across the fretboard.'; updateProjectUi();
+              } catch (error) { status.textContent = error instanceof Error ? error.message : 'Fretted instrument generation failed.'; }
               finally { generationAbortController = undefined; generate.disabled = false; updateProjectUi(); }
             })();
           });

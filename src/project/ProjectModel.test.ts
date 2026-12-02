@@ -103,6 +103,13 @@ describe('project model', () => {
     expect(() => validateProjectSnapshot({ ...withSamples, tracks: withSamples.tracks.map(item => ({ ...item, keyboardSampleAssetIds: { '130': 'bad' } })) })).toThrow(/invalid track/i);
   });
 
+  it('persists generated fretted open-string mappings and validates MIDI keys', () => {
+    const project = createDefaultProject('guitar-main');
+    const withSamples = updateProjectTrack(project, project.activeTrackId, { frettedSampleAssetIds: { '40': 'low-e', '45': 'a', '50': 'd', '55': 'g', '59': 'b', '64': 'high-e' } });
+    expect(validateProjectSnapshot(withSamples).tracks[0]?.frettedSampleAssetIds).toEqual({ '40': 'low-e', '45': 'a', '50': 'd', '55': 'g', '59': 'b', '64': 'high-e' });
+    expect(() => validateProjectSnapshot({ ...withSamples, tracks: withSamples.tracks.map(item => ({ ...item, frettedSampleAssetIds: { '128': 'bad' } })) })).toThrow(/invalid track/i);
+  });
+
   it('creates a genuinely empty project and supports adding the first instrument', () => {
     const empty = createEmptyProject(new Date('2026-11-15T12:00:00.000Z'));
     expect(empty.tracks).toHaveLength(0);
