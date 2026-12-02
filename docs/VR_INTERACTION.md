@@ -99,3 +99,10 @@ A compact floating toolbar follows the studio anchor in front of the player. It 
 The first increment establishes spatial panel placement, visibility state, and input routing without replacing the existing desktop DOM workstation. The current panel surfaces are labelled spatial placeholders, not yet live controls: transport actions, mixer faders, instrument parameters, and sample-browser selection still need to be connected to the existing workbench domain actions. Panel dragging, resizing, and saved workspace presets are also future increments.
 
 The launcher is anchored to the studio root rather than the wrist, leaving both hands available for instruments. The controller ray and left-hand pinch are the supported launcher inputs in this increment. Validate reach, target size, hand/controller switching, and occlusion on a physical Quest headset; no headset validation is implied by desktop builds.
+
+
+## VR Transport panel — prototype 02
+
+The Transport panel now exposes Play, Stop, and Record hit targets. Both controller trigger-ray selection and left-hand index/thumb pinch route those actions into the existing workbench transport and recorder callbacks. Play starts the full arrangement through the same audio preparation and missing-sample checks as the desktop Play control. Stop uses the existing panic/stop path. Record toggles the existing recorder start/stop flow, including its track-arm and persistence checks.
+
+This does not create a second audio engine or a VR-specific recording format. The panel remains spatially anchored and currently uses fixed placement. The Mixer, Instrument, and Samples panels remain labelled placeholders for subsequent increments. Validate target reach, action feedback, and pinch/controller interaction on Quest hardware.
