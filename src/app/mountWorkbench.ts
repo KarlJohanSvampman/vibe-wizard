@@ -406,6 +406,35 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       if (recorder.isRecording) stopRecording();
       else startRecording();
     }
+  }, () => {
+    const tracks = [...project.tracks].sort((a, b) => a.order - b.order);
+    const selected = tracks.find(track => track.id === project.activeTrackId) ?? tracks[0];
+    return selected ? { name: selected.name, index: tracks.findIndex(track => track.id === selected.id) + 1, count: tracks.length, volume: selected.volume, pan: selected.pan, muted: selected.muted, solo: selected.solo } : undefined;
+  }, action => {
+    if (recorder.isRecording || project.tracks.length === 0) return;
+    const tracks = [...project.tracks].sort((a, b) => a.order - b.order);
+    const currentIndex = Math.max(0, tracks.findIndex(track => track.id === project.activeTrackId));
+    const selected = tracks[currentIndex];
+    if (!selected) return;
+    if (action === 'previous' || action === 'next') {
+      const next = tracks[(currentIndex + (action === 'next' ? 1 : -1) + tracks.length) % tracks.length]!;
+      project = setActiveProjectTrack(project, next.id);
+    } else {
+      const beforeEdit = project;
+      if (action === 'volume-down' || action === 'volume-up') {
+        project = updateProjectTrack(project, selected.id, { volume: Math.max(0, Math.min(1, Math.round((selected.volume + (action === 'volume-up' ? 0.05 : -0.05)) * 100) / 100)) });
+      } else if (action === 'pan-left' || action === 'pan-right') {
+        project = updateProjectTrack(project, selected.id, { pan: Math.max(-1, Math.min(1, Math.round((selected.pan + (action === 'pan-right' ? 0.1 : -0.1)) * 10) / 10)) });
+      } else if (action === 'mute') {
+        project = updateProjectTrack(project, selected.id, { muted: !selected.muted });
+      } else if (action === 'solo') {
+        project = updateProjectTrack(project, selected.id, { solo: !selected.solo });
+      }
+      projectHistory.commit(beforeEdit, project);
+      applyTrackMix();
+    }
+    updateProjectUi();
+    void persistProject().catch((error: unknown) => { if (projectStatus) projectStatus.textContent = error instanceof Error ? error.message : 'Could not save mixer changes.'; });
   });
 
   const spatialAdapter = new ThereminSpatialAdapter(world, theremin, {
