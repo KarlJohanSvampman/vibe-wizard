@@ -1401,3 +1401,8 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 .vocal-guide-readout { min-height: 34px; padding: 9px 10px; border-radius: 7px; color: #b9e8d0; background: rgba(5, 10, 9, .36); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 .vocal-beat-studio button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 560px) { .vocal-guide-controls label { flex: 1 1 100%; width: auto; } .vocal-guide-controls .transport-button { flex: 1 1 40%; } }
+
+.drum-kit-builder { display: grid; gap: 10px; margin-top: 18px; padding: 14px; border: 1px solid rgba(177, 147, 235, 0.22); border-radius: 14px; background: rgba(91, 67, 132, 0.12); }
+.drum-kit-builder h4 { margin: 0; font-size: 0.92rem; }
+.drum-kit-builder textarea { width: 100%; min-height: 64px; resize: vertical; padding: 10px; border: 1px solid rgba(200, 183, 238, 0.2); border-radius: 9px; color: inherit; background: rgba(7, 7, 13, 0.7); font: inherit; }
+.drum-kit-builder .transport-button { justify-self: start; }
