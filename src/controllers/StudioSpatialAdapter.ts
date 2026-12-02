@@ -43,6 +43,7 @@ export class StudioSpatialAdapter {
   private menuRows: Array<{ label: string; value: string }> = [];
   private readonly representationGroups = new Map<number, Group>();
   private readonly vrPanelButtons: Mesh[] = [];
+  private readonly vrTransportButtons: Mesh[] = [];
   private readonly vrPanels = new Map<string, Group>();
   private vrToolbar?: Group;
   private vrToolbarCanvas?: HTMLCanvasElement;
@@ -54,7 +55,7 @@ export class StudioSpatialAdapter {
   private readonly stopFrame: () => void;
   private readonly stopVisibility: () => void;
 
-  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>) {
+  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void) {
     this.root.name = 'vibe-wizard-spatial-studio';
     this.root.visible = world.visibilityState.value !== VisibilityState.NonImmersive;
     this.roomRoot.visible = this.root.visible;
@@ -126,12 +127,25 @@ export class StudioSpatialAdapter {
         ctx.fillStyle='#111923';ctx.fillRect(0,0,768,384);
         ctx.fillStyle='#73e6b0';ctx.font='bold 38px sans-serif';ctx.fillText(spec.title,32,64);
         ctx.fillStyle='#dce7ef';ctx.font='26px sans-serif';ctx.fillText(spec.detail,32,120);
-        ctx.fillStyle='#8797a8';ctx.font='20px sans-serif';ctx.fillText('VR panel surface · controls are being connected',32,180);
+        ctx.fillStyle='#8797a8';ctx.font='20px sans-serif';ctx.fillText('Workstation transport',32,180);
+        if(spec.id==='transport'){
+          [['PLAY',36],['STOP',260],['RECORD',484]].forEach(([label,x])=>{
+            ctx.fillStyle=label==='RECORD'?'#6a3038':'#285744';ctx.fillRect(Number(x),226,190,108);
+            ctx.fillStyle='#f0f7f4';ctx.font='bold 30px sans-serif';ctx.textAlign='center';ctx.fillText(String(label),Number(x)+95,292);
+          });
+        }
         const texture=new CanvasTexture(panelCanvas);texture.colorSpace='srgb';
         const surface=new Mesh(new PlaneGeometry(0.69,0.345),new MeshBasicMaterial({map:texture,side:2}));
         surface.position.z=0.001;panel.add(surface);
       }
       panel.position.set((index%2)*0.42-0.21,-0.08-Math.floor(index/2)*0.32,-0.34);
+      if(spec.id==='transport'){
+        (['play','stop','record'] as const).forEach((action,index)=>{
+          const button=new Mesh(new PlaneGeometry(0.17,0.095),new MeshBasicMaterial({transparent:true,opacity:0.001,side:2,depthWrite:false}));
+          button.position.set(-0.21+index*0.2,-0.13,0.004);button.userData.transportAction=action;
+          panel.add(button);this.vrTransportButtons.push(button);
+        });
+      }
       panel.visible=this.vrPanelState.get(spec.id)??false;this.vrPanels.set(spec.id,panel);this.root.add(panel);
     });
     this.renderVrToolbar();
@@ -150,6 +164,8 @@ export class StudioSpatialAdapter {
     });
     if(this.vrToolbarTexture)this.vrToolbarTexture.needsUpdate=true;
   }
+
+  private invokeTransportAction(action: 'play'|'stop'|'record'):void { this.onTransportAction?.(action); }
 
   private toggleVrPanel(id:string):void {
     const panel=this.vrPanels.get(id);if(!panel)return;
@@ -392,6 +408,11 @@ export class StudioSpatialAdapter {
       const pinching = point.distanceTo(thumb) < 0.028;
       const pinchStarted = pinching && !this.leftWasPinching;
       this.leftWasPinching = pinching;
+      for(const [index,button] of this.vrTransportButtons.entries()){
+        const localButton=button.parent!.worldToLocal(point.clone());
+        const action=button.userData.transportAction as 'play'|'stop'|'record';
+        if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.085&&Math.abs(localButton.y-button.position.y)<0.048&&Math.abs(localButton.z)<0.09){this.invokeTransportAction(action);this.slotPinchConsumed=true;return;}
+      }
       if (this.vrToolbar) {
         const toolbarLocal=this.vrToolbar.worldToLocal(point.clone());
         const buttonIndex=Math.floor((toolbarLocal.x+0.46)/0.23);
@@ -576,6 +597,8 @@ export class StudioSpatialAdapter {
           this.world.player.getWorldQuaternion(this.controllerQuaternion);
           this.controllerDirection.applyQuaternion(this.controllerQuaternion).normalize();
           this.controllerRaycaster.ray.direction.copy(this.controllerDirection);
+          const transportHit=this.controllerRaycaster.intersectObjects(this.vrTransportButtons,false)[0]?.object;
+          if(transportHit){this.invokeTransportAction(transportHit.userData.transportAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const toolbarHit=this.vrToolbar?this.controllerRaycaster.intersectObjects(this.vrPanelButtons,false)[0]?.object:undefined;
           if(toolbarHit){this.toggleVrPanel(String(toolbarHit.userData.vrPanelId));this.controllerTriggerDown.set(hand,pressed);continue;}
           if (this.menu?.visible) {

@@ -395,7 +395,18 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   }, () => [
     ...project.tracks.map(track => ({ id: track.id, name: track.name, instrumentType: track.instrumentType, objectType: 'instrument-track' as const })),
     ...project.controllerInstances.map(instance => ({ id: instance.id, name: instance.name, instrumentType: 'controller', objectType: 'controller-instance' as const })),
-  ]);
+  ], action => {
+    if (action === 'play') {
+      void startArrangementPlayback().catch((error: unknown) => {
+        captureStatus.textContent = error instanceof Error ? error.message : 'Could not play the arrangement.';
+      });
+    } else if (action === 'stop') {
+      panicAllAudio();
+    } else if (action === 'record') {
+      if (recorder.isRecording) stopRecording();
+      else startRecording();
+    }
+  });
 
   const spatialAdapter = new ThereminSpatialAdapter(world, theremin, {
     handedness: 'right',
