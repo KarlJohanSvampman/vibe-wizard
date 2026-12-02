@@ -106,3 +106,12 @@ The launcher is anchored to the studio root rather than the wrist, leaving both 
 The Transport panel now exposes Play, Stop, and Record hit targets. Both controller trigger-ray selection and left-hand index/thumb pinch route those actions into the existing workbench transport and recorder callbacks. Play starts the full arrangement through the same audio preparation and missing-sample checks as the desktop Play control. Stop uses the existing panic/stop path. Record toggles the existing recorder start/stop flow, including its track-arm and persistence checks.
 
 This does not create a second audio engine or a VR-specific recording format. The panel remains spatially anchored and currently uses fixed placement. The Mixer, Instrument, and Samples panels remain labelled placeholders for subsequent increments. Validate target reach, action feedback, and pinch/controller interaction on Quest hardware.
+
+
+## VR Track Mixer — prototype 03
+
+The spatial Track Mixer panel now controls the selected project track through the same project model and track audio-bus mix path as the desktop workstation. Previous/Next changes the selected track. Volume changes in 5% steps, pan changes in 10% steps, and Mute/Solo toggle the selected track's existing flags. The panel displays the selected track name, position in the track list, volume, pan, and mute/solo state.
+
+Both controller trigger-ray selection and left-hand index/thumb pinch activate the spatial hit targets. Track selection and mix changes refresh the workstation UI and persist through the existing project repository. Changes are disabled while recording to avoid modifying the mix during an active take.
+
+This first mixer increment uses deliberate step controls rather than continuous draggable faders; finer direct manipulation and per-track multi-strip layouts can follow after the basic Quest interaction is validated. The panel does not create a second mixer or audio path. Verify controller-ray alignment, pinch target reach, state feedback, and audible level/pan/mute/solo behavior on a physical Quest headset.
