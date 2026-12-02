@@ -79,7 +79,7 @@ export function createInstrumentGenerationPlan(input: {
   if (!Number.isInteger(velocityLayers) || velocityLayers < 1 || velocityLayers > 8) {
     throw new Error('Velocity layers must be an integer from 1 to 8.');
   }
-  const articulations = input.articulations?.length
+  const articulations: InstrumentArticulation[] = input.articulations?.length
     ? [...new Set(input.articulations)]
     : [input.family === 'drum-pad' ? 'one-shot' : input.family === 'fretted' ? 'pluck' : input.family === 'wind' ? 'breath' : input.family === 'bowed-string' ? 'bow' : 'sustain'];
   return {
