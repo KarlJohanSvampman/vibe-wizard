@@ -83,6 +83,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   let sharedDelayReturn: SharedSendReturn | undefined;
   let sharedReverbReturn: SharedSendReturn | undefined;
   const sampleAssets = createAudioAssetStore();
+  let spatialSampleAssets: Array<{ id: string; name: string; origin: string }> = [];
+  let spatialSampleIndex = 0;
   const parameterBus = new ParameterBus();
   parameterBus.registerTarget(masterBus);
   const theremin = rack.add(new ThereminController('theremin-main', parameterBus));
@@ -456,6 +458,53 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     synthEditorSettings.set(track.id, next);
     resourceFor(track.id)?.instrument.setSynthSettings(next);
     updateProjectUi();
+  }, () => {
+    const asset = spatialSampleAssets[spatialSampleIndex];
+    const track = activeTrack();
+    return asset ? {
+      name: asset.name,
+      index: spatialSampleIndex + 1,
+      count: spatialSampleAssets.length,
+      origin: asset.origin,
+      samplerName: track?.instrumentType === 'sampler' ? track.name : undefined,
+      canAssign: Boolean(track?.instrumentType === 'sampler' && !recorder.isRecording && !anyTransportPlaying()),
+      audioReady,
+    } : { name: '', index: 0, count: 0, origin: '', canAssign: false, audioReady };
+  }, action => {
+    if (action === 'previous' || action === 'next') {
+      if (spatialSampleAssets.length) spatialSampleIndex = (spatialSampleIndex + (action === 'next' ? 1 : -1) + spatialSampleAssets.length) % spatialSampleAssets.length;
+      return;
+    }
+    const selectedAsset = spatialSampleAssets[spatialSampleIndex];
+    if (!selectedAsset) return;
+    if (action === 'preview') {
+      void sampleAssets.load(selectedAsset.id).then(asset => {
+        if (!asset) throw new Error('This sound is no longer available.');
+        if (activeAssetPreview) activeAssetPreview.pause();
+        if (activeAssetPreviewUrl) URL.revokeObjectURL(activeAssetPreviewUrl);
+        activeAssetPreviewUrl = URL.createObjectURL(new Blob([asset.data], { type: asset.mimeType || 'audio/mpeg' }));
+        activeAssetPreview = new Audio(activeAssetPreviewUrl);
+        return activeAssetPreview.play();
+      }).catch(error => { sampleStatus.textContent = error instanceof Error ? error.message : 'Sample preview is unavailable.'; });
+      return;
+    }
+    const track = activeTrack();
+    if (!track || track.instrumentType !== 'sampler') { sampleStatus.textContent = 'Select a Sampler track before assigning a sound.'; return; }
+    if (recorder.isRecording || anyTransportPlaying()) { sampleStatus.textContent = 'Stop recording and playback before replacing a sample.'; return; }
+    void (async () => {
+      ensureTrackRuntime(track);
+      if (audioReady) await ensureTrackAudioReady(track.id);
+      const resources = resourceFor(track.id);
+      if (!resources) throw new Error('Selected sampler is not ready.');
+      const loaded = await sampleAssets.load(selectedAsset.id);
+      if (!loaded) throw new Error('This sound is no longer available.');
+      if (audioReady) await resources.instrument.loadSample(loaded.data);
+      project = updateProjectTrack(project, track.id, { sampleAssetId: loaded.id, sampleFileName: loaded.name });
+      await persistProject();
+      updateProjectUi();
+      await refreshAssetBrowser();
+      sampleStatus.textContent = audioReady ? 'Loaded from VR browser: ' + loaded.name : 'Assigned from VR browser: ' + loaded.name + ' · enable audio to decode';
+    })().catch(error => { sampleStatus.textContent = error instanceof Error ? error.message : 'Could not assign this sound.'; });
   });
 
   const spatialAdapter = new ThereminSpatialAdapter(world, theremin, {
@@ -2517,6 +2566,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         return (filter === 'all' || origin === filter) &&
           (!query || asset.name.toLowerCase().includes(query) || (asset.origin?.prompt ?? '').toLowerCase().includes(query));
       }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      spatialSampleAssets = visible.map(asset => ({ id: asset.id, name: asset.name, origin: asset.origin?.kind === 'ai-generated' ? 'AI GENERATED' : asset.origin?.kind === 'ai-transformed' ? 'AI TRANSFORMED' : 'IMPORTED' }));
+      spatialSampleIndex = Math.max(0, Math.min(spatialSampleIndex, spatialSampleAssets.length - 1));
       if (visible.length === 0) {
         const empty = document.createElement('p'); empty.className = 'asset-empty';
         empty.textContent = assets.length ? 'No sounds match this search.' : 'No sounds saved yet. Generate or import audio to build your library.';

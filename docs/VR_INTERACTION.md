@@ -105,7 +105,7 @@ The launcher is anchored to the studio root rather than the wrist, leaving both 
 
 The Transport panel now exposes Play, Stop, and Record hit targets. Both controller trigger-ray selection and left-hand index/thumb pinch route those actions into the existing workbench transport and recorder callbacks. Play starts the full arrangement through the same audio preparation and missing-sample checks as the desktop Play control. Stop uses the existing panic/stop path. Record toggles the existing recorder start/stop flow, including its track-arm and persistence checks.
 
-This does not create a second audio engine or a VR-specific recording format. The panel remains spatially anchored and currently uses fixed placement. The Mixer, Instrument, and Samples panels remain labelled placeholders for subsequent increments. Validate target reach, action feedback, and pinch/controller interaction on Quest hardware.
+This does not create a second audio engine or a VR-specific recording format. The panel remains spatially anchored and currently uses fixed placement. The Mixer, Instrument, and Samples panels were subsequently connected in their own increments. Validate target reach, action feedback, and pinch/controller interaction on Quest hardware.
 
 
 ## VR Track Mixer — prototype 03
@@ -124,3 +124,19 @@ The spatial Instrument Controls panel is connected to the selected track's exist
 Controller trigger-ray and left-hand index/thumb pinch activate the controls. The adapter calls the same AudioEngine synth-settings method used by the desktop synth editor. The panel reflects the selected track's current settings. Controls are disabled while recording. For non-synth instrument families, the panel identifies the selected instrument and directs the user to its dedicated workstation editor; family-specific spatial controls are a later increment.
 
 Validate parameter feedback, hit-target alignment, and audible oscillator/filter changes on a physical Quest headset. This prototype does not claim headset validation.
+
+
+## VR Sample Browser
+
+The floating Sample Browser panel pages through the filtered local audio library, including imported, AI-generated, and AI-transformed assets. Previous/Next changes the selected asset; Preview uses the existing browser audio preview path; Assign replaces the source on the currently selected Sampler track through the existing AudioAssetStore and instrument-loading path.
+
+The panel displays the selected asset, origin, position in the list, and whether a Sampler track is available as the target. Assignment is blocked while recording or arrangement playback is active. The panel uses fixed hit targets rather than a scrolling DOM list so it remains usable in headset mode. Physical Meta Quest validation is still required.
+
+
+## VR Sample Browser — prototype 05
+
+The spatial Sample Browser reads the existing browser-local audio asset library, including imported, AI-generated, and AI-transformed sounds. It presents one asset at a time with its origin and position in the current filtered library. Previous/Next changes the selected asset; Preview uses the existing browser audio-asset data and object-URL playback pattern; Assign loads the selected asset into the active Sampler track.
+
+Assignment reuses the existing AudioAssetStore, AudioEngine sampler loading, project track sampleAssetId/sampleFileName fields, and project persistence. It is blocked while recording or arrangement playback is active and requires a Sampler track to be selected. Audio decoding/loading follows the existing audio-ready behavior; the asset can still be assigned to the project before audio is enabled.
+
+Controller trigger-ray and left-hand index/thumb pinch activate Previous, Preview, Assign, and Next. The panel intentionally shows a single item at a time rather than requiring a scrollable DOM list in the headset. Validate asset browsing, preview audio, sampler assignment, and target reach on a physical Quest headset; this prototype has not been hardware-validated.

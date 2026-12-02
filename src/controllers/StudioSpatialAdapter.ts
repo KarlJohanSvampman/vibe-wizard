@@ -46,6 +46,8 @@ export class StudioSpatialAdapter {
   private readonly vrTransportButtons: Mesh[] = [];
   private readonly vrMixerButtons: Mesh[] = [];
   private readonly vrInstrumentButtons: Mesh[] = [];
+  private readonly vrSampleButtons: Mesh[] = [];
+  private vrSampleCanvas?: HTMLCanvasElement;
   private vrInstrumentCanvas?: HTMLCanvasElement;
   private vrMixerCanvas?: HTMLCanvasElement;
   private readonly vrPanels = new Map<string, Group>();
@@ -59,7 +61,7 @@ export class StudioSpatialAdapter {
   private readonly stopFrame: () => void;
   private readonly stopVisibility: () => void;
 
-  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void, private readonly getMixerState?: () => { name: string; index: number; count: number; volume: number; pan: number; muted: boolean; solo: boolean } | undefined, private readonly onMixerAction?: (action: 'previous' | 'next' | 'volume-down' | 'volume-up' | 'pan-left' | 'pan-right' | 'mute' | 'solo') => void, private readonly getInstrumentState?: () => { name: string; instrumentType: string; waveform: OscillatorType; cutoff: number; resonance: number } | undefined, private readonly onInstrumentControlAction?: (action: 'waveform-previous' | 'waveform-next' | 'cutoff-down' | 'cutoff-up' | 'resonance-down' | 'resonance-up') => void) {
+  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void, private readonly getMixerState?: () => { name: string; index: number; count: number; volume: number; pan: number; muted: boolean; solo: boolean } | undefined, private readonly onMixerAction?: (action: 'previous' | 'next' | 'volume-down' | 'volume-up' | 'pan-left' | 'pan-right' | 'mute' | 'solo') => void, private readonly getInstrumentState?: () => { name: string; instrumentType: string; waveform: OscillatorType; cutoff: number; resonance: number } | undefined, private readonly onInstrumentControlAction?: (action: 'waveform-previous' | 'waveform-next' | 'cutoff-down' | 'cutoff-up' | 'resonance-down' | 'resonance-up') => void, private readonly getSampleBrowserState?: () => { name: string; index: number; count: number; origin: string; samplerName?: string; canAssign: boolean; audioReady: boolean } | undefined, private readonly onSampleBrowserAction?: (action: 'previous' | 'next' | 'preview' | 'assign') => void) {
     this.root.name = 'vibe-wizard-spatial-studio';
     this.root.visible = world.visibilityState.value !== VisibilityState.NonImmersive;
     this.roomRoot.visible = this.root.visible;
@@ -132,6 +134,22 @@ export class StudioSpatialAdapter {
         ctx.fillStyle='#73e6b0';ctx.font='bold 38px sans-serif';ctx.fillText(spec.title,32,64);
         ctx.fillStyle='#dce7ef';ctx.font='26px sans-serif';ctx.fillText(spec.detail,32,120);
         ctx.fillStyle='#8797a8';ctx.font='20px sans-serif';ctx.fillText('Workstation transport',32,180);
+        if(spec.id==='samples'){
+          this.vrSampleCanvas = panelCanvas;
+          const controls = [
+            { action: 'previous', x: 32, y: 270, w: 150, h: 66 },
+            { action: 'preview', x: 210, y: 270, w: 150, h: 66 },
+            { action: 'assign', x: 390, y: 270, w: 170, h: 66 },
+            { action: 'next', x: 586, y: 270, w: 150, h: 66 },
+          ] as const;
+          controls.forEach(control => {
+            const hit = new Mesh(new PlaneGeometry(control.w / 768 * 0.69, control.h / 384 * 0.345), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
+            hit.position.set(-0.345 + (control.x + control.w / 2) / 768 * 0.69, 0.1725 - (control.y + control.h / 2) / 384 * 0.345, 0.004);
+            hit.userData.sampleAction = control.action;
+            panel.add(hit); this.vrSampleButtons.push(hit);
+          });
+          this.renderVrSamples();
+        }
         if(spec.id==='instrument'){
           this.vrInstrumentCanvas = panelCanvas;
           const controls = [
@@ -240,6 +258,31 @@ export class StudioSpatialAdapter {
     if(this.vrMixerCanvas)this.vrPanels.get('mixer')?.children.forEach(child=>{const mesh=child as Mesh;const material=mesh.material as MeshBasicMaterial;if(material?.map)material.map.needsUpdate=true;});
   }
 
+  private invokeSampleAction(action: 'previous'|'next'|'preview'|'assign'):void {
+    this.onSampleBrowserAction?.(action);
+    this.renderVrSamples();
+  }
+
+  private renderVrSamples():void {
+    const ctx=this.vrSampleCanvas?.getContext('2d');if(!ctx)return;
+    const state=this.getSampleBrowserState?.();
+    ctx.fillStyle='#111923';ctx.fillRect(0,0,768,384);
+    ctx.fillStyle='#73e6b0';ctx.font='bold 38px sans-serif';ctx.fillText('SAMPLE BROWSER',32,64);
+    if(!state || state.count===0){
+      ctx.fillStyle='#dce7ef';ctx.font='24px sans-serif';ctx.fillText('No saved audio assets yet',32,160);
+      ctx.fillStyle='#8797a8';ctx.font='18px sans-serif';ctx.fillText('Import or generate a sound in the workstation',32,198);
+    } else {
+      ctx.fillStyle='#f0f7f4';ctx.font='bold 27px sans-serif';ctx.fillText(state.name.slice(0,38),32,132);
+      ctx.fillStyle='#a7b5c3';ctx.font='20px sans-serif';ctx.fillText(state.origin+'  ·  '+state.index+' / '+state.count,32,170);
+      ctx.fillStyle='#dce7ef';ctx.font='19px sans-serif';ctx.fillText(state.samplerName?'TARGET  '+state.samplerName:'Select a Sampler track to assign',32,215);
+      const button=(x:number,w:number,label:string,active=true)=>{ctx.fillStyle=active?'#285744':'#303943';ctx.fillRect(x,270,w,66);ctx.fillStyle='#f0f7f4';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText(label,x+w/2,311);};
+      button(32,150,'PREV');button(210,150,'PREVIEW');button(390,170,'ASSIGN',state.canAssign);button(586,150,'NEXT');
+      ctx.textAlign='left';ctx.fillStyle='#8797a8';ctx.font='16px sans-serif';
+      ctx.fillText(state.audioReady?'Audio ready':'Enable audio to hear samples',32,366);
+    }
+    this.vrPanels.get('samples')?.children.forEach(child=>{const material=(child as Mesh).material as MeshBasicMaterial;if(material?.map)material.map.needsUpdate=true;});
+  }
+
   private invokeInstrumentAction(action: 'waveform-previous'|'waveform-next'|'cutoff-down'|'cutoff-up'|'resonance-down'|'resonance-up'):void {
     this.onInstrumentControlAction?.(action);
     this.renderVrInstrument();
@@ -276,7 +319,8 @@ export class StudioSpatialAdapter {
   private toggleVrPanel(id:string):void {
     const panel=this.vrPanels.get(id);if(!panel)return;
     const visible=!(this.vrPanelState.get(id)??false);this.vrPanelState.set(id,visible);
-    panel.visible=visible;this.renderVrToolbar();
+    panel.visible=visible;if(id==='samples')this.renderVrSamples();this.renderVrToolbar();
+    if(id==='samples'&&visible)this.renderVrSamples();
   }
 
   private buildRoom(): void {
@@ -514,6 +558,10 @@ export class StudioSpatialAdapter {
       const pinching = point.distanceTo(thumb) < 0.028;
       const pinchStarted = pinching && !this.leftWasPinching;
       this.leftWasPinching = pinching;
+      if(this.vrPanels.get('samples')?.visible) for(const button of this.vrSampleButtons){
+        const localButton=button.parent!.worldToLocal(point.clone());
+        if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.075&&Math.abs(localButton.y-button.position.y)<0.045&&Math.abs(localButton.z)<0.09){this.invokeSampleAction(button.userData.sampleAction);this.slotPinchConsumed=true;return;}
+      }
       if(this.vrPanels.get('instrument')?.visible) for(const button of this.vrInstrumentButtons){
         const localButton=button.parent!.worldToLocal(point.clone());
         if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.075&&Math.abs(localButton.y-button.position.y)<0.04&&Math.abs(localButton.z)<0.09){this.invokeInstrumentAction(button.userData.instrumentAction);this.slotPinchConsumed=true;return;}
@@ -711,6 +759,8 @@ export class StudioSpatialAdapter {
           this.world.player.getWorldQuaternion(this.controllerQuaternion);
           this.controllerDirection.applyQuaternion(this.controllerQuaternion).normalize();
           this.controllerRaycaster.ray.direction.copy(this.controllerDirection);
+          const sampleHit=this.vrPanels.get('samples')?.visible ? this.controllerRaycaster.intersectObjects(this.vrSampleButtons,false)[0]?.object : undefined;
+          if(sampleHit){this.invokeSampleAction(sampleHit.userData.sampleAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const instrumentHit=this.vrPanels.get('instrument')?.visible ? this.controllerRaycaster.intersectObjects(this.vrInstrumentButtons,false)[0]?.object : undefined;
           if(instrumentHit){this.invokeInstrumentAction(instrumentHit.userData.instrumentAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const mixerHit=this.vrPanels.get('mixer')?.visible ? this.controllerRaycaster.intersectObjects(this.vrMixerButtons,false)[0]?.object : undefined;
