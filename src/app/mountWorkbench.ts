@@ -8,6 +8,8 @@ import { ReverbEffect } from '../audio/effects/ReverbEffect.js';
 import { AudioEffectChain } from '../rack/AudioEffectChain.js';
 import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
+import { generateDrumKit } from '../audio/DrumKitGeneration.js';
+import { DEFAULT_DRUM_PADS } from '../audio/DrumKitPreset.js';
 import { getInstrumentLabel, isInstrumentType } from '../audio/InstrumentTypes.js';
 import type { InstrumentType } from '../audio/InstrumentTypes.js';
 import { HttpAudioGenerationProvider } from '../ai/AudioGenerationProvider.js';
@@ -205,6 +207,14 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     resources.instrument.connectOutput(resources.bus.inputNode);
     await Promise.all([instrumentStart, busStart]);
     await syncTrackEffects(track);
+    if (track.instrumentType === 'drums' && track.drumKitAssetIds && !resources.instrument.hasDrumKitSamples) {
+      const mapped = await Promise.all(Object.entries(track.drumKitAssetIds).map(async ([pitch, assetId]) => {
+        const asset = await sampleAssets.load(assetId);
+        if (!asset) throw new Error('Missing drum sample asset for MIDI note ' + pitch + '.');
+        return { pitch: Number(pitch), data: asset.data };
+      }));
+      await resources.instrument.loadDrumKitSamples(mapped);
+    }
     if (track.instrumentType === 'sampler' && track.sampleAssetId && !resources.instrument.hasSample) {
       const asset = await sampleAssets.load(track.sampleAssetId);
       if (asset) await resources.instrument.loadSample(asset.data);
@@ -1589,7 +1599,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         const grid = document.createElement('div'); grid.className = selectedTrack.instrumentType === 'piano' ? 'instrument-keyboard' : 'instrument-pad-grid';
         const notes = selectedTrack.instrumentType === 'piano'
           ? Array.from({ length: 25 }, (_, index) => ({ pitch: 60 + index, label: ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][index % 12]! }))
-          : [{pitch:36,label:'Kick'},{pitch:38,label:'Snare'},{pitch:39,label:'Clap'},{pitch:42,label:'Closed hat'},{pitch:46,label:'Open hat'},{pitch:45,label:'Low tom'},{pitch:48,label:'High tom'},{pitch:49,label:'Crash'}];
+          : DEFAULT_DRUM_PADS.map(pad => ({ pitch: pad.midiNote, label: pad.label }));
         for (const note of notes) {
           const pad = document.createElement('button'); pad.type = 'button'; pad.className = 'instrument-pad';
           pad.textContent = note.label; pad.title = 'MIDI note ' + note.pitch;
@@ -1613,6 +1623,68 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           grid.append(pad);
         }
         instrumentEditor.append(title, description, grid);
+        if (selectedTrack.instrumentType === 'drums') {
+          const builder = document.createElement('section');
+          builder.className = 'drum-kit-builder';
+          const builderTitle = document.createElement('h4'); builderTitle.textContent = '✧ Generate a complete kit';
+          const promptLabel = document.createElement('label');
+          promptLabel.className = 'instrument-control';
+          const promptCaption = document.createElement('span'); promptCaption.textContent = 'KIT STYLE';
+          const prompt = document.createElement('textarea'); prompt.rows = 2; prompt.maxLength = 2000;
+          prompt.value = 'Punchy modern hip-hop drum kit, tight kick, crisp snare, bright hats, studio-recorded, dry and clean';
+          promptLabel.append(promptCaption, prompt);
+          const generate = document.createElement('button'); generate.type = 'button'; generate.className = 'transport-button';
+          generate.textContent = selectedTrack.drumKitAssetIds ? 'Regenerate kit samples' : 'Generate 16-pad kit';
+          const status = document.createElement('p'); status.className = 'ai-generation-status'; status.setAttribute('role', 'status');
+          status.textContent = selectedTrack.drumKitAssetIds ? 'A generated kit is linked to this track and will reload with the project.' : 'Generate each pad as its own sample. Uses your configured audio-generation service.';
+          generate.addEventListener('click', () => {
+            const endpoint = aiServiceUrlInput.value.trim();
+            const stylePrompt = prompt.value.trim();
+            if (!endpoint) { status.textContent = 'Set the AI audio service URL in the AI Sampler panel first.'; return; }
+            if (!stylePrompt) { status.textContent = 'Enter a kit style prompt first.'; return; }
+            if (recorder.isRecording || anyTransportPlaying() || generationAbortController) return;
+            const controller = new AbortController();
+            generationAbortController = controller;
+            generate.disabled = true;
+            void (async () => {
+              try {
+                const kitId = 'drum-kit-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36));
+                const generated = await generateDrumKit(
+                  new HttpAudioGenerationProvider(endpoint), sampleAssets,
+                  { id: kitId, kitName: selectedTrack.name + ' Kit', stylePrompt, pads: DEFAULT_DRUM_PADS, concurrency: 2 },
+                  progress => { status.textContent = progress.message + ' · ' + progress.completedPads + '/' + progress.totalPads; },
+                  controller.signal,
+                );
+                const drumKitAssetIds: Record<string, string> = {};
+                for (const zone of generated.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
+                const beforeEdit = project;
+                project = updateProjectTrack(project, selectedTrack.id, { drumKitAssetIds });
+                projectHistory.commit(beforeEdit, project);
+                const track = project.tracks.find(item => item.id === selectedTrack.id);
+                if (!track) throw new Error('Drum track disappeared while the kit was generating.');
+                const resources = ensureTrackRuntime(track, false);
+                if (audioReady) {
+                  await resources.instrument.loadDrumKitSamples(generated.instrument.zones.map(zone => ({
+                    pitch: zone.rootNote,
+                    data: generated.assets.find(asset => asset.id === zone.assetId)!.data,
+                  })));
+                }
+                await persistProject();
+                await refreshAssetBrowser();
+                status.textContent = 'Kit ready: ' + generated.instrument.zones.length + ' individually mapped drum samples. Try the pads above.';
+                updateProjectUi();
+              } catch (error) {
+                status.textContent = error instanceof Error ? error.message : 'Drum kit generation failed.';
+              } finally {
+                generationAbortController = undefined;
+                generate.disabled = false;
+                updateProjectUi();
+              }
+            })();
+          });
+          builder.append(builderTitle, promptLabel, generate, status);
+          instrumentEditor.append(builder);
+        }
       } else {
         const title = document.createElement('h3'); title.textContent = 'Sampler instrument';
         const description = document.createElement('p'); description.textContent = selectedTrack.sampleFileName ? 'Sample loaded: ' + selectedTrack.sampleFileName : 'Choose a sound from Assets or generate one with AI sampler.';
