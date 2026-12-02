@@ -319,7 +319,7 @@ export class StudioSpatialAdapter {
   private toggleVrPanel(id:string):void {
     const panel=this.vrPanels.get(id);if(!panel)return;
     const visible=!(this.vrPanelState.get(id)??false);this.vrPanelState.set(id,visible);
-    panel.visible=visible;this.renderVrToolbar();
+    panel.visible=visible;if(id==='samples')this.renderVrSamples();this.renderVrToolbar();
     if(id==='samples'&&visible)this.renderVrSamples();
   }
 
