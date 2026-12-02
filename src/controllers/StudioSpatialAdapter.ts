@@ -260,6 +260,8 @@ export class StudioSpatialAdapter {
     if(this.vrMixerCanvas)this.vrPanels.get('mixer')?.children.forEach(child=>{const mesh=child as Mesh;const material=mesh.material as MeshBasicMaterial;if(material?.map)material.map.needsUpdate=true;});
   }
 
+  refreshSampleBrowser():void { this.renderVrSamples(); }
+
   private invokeSampleAction(action: 'previous'|'next'|'filter-next'|'preview'|'stop-preview'|'assign'):void {
     this.onSampleBrowserAction?.(action);
     this.renderVrSamples();
