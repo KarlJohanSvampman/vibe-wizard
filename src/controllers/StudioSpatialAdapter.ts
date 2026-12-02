@@ -50,6 +50,8 @@ export class StudioSpatialAdapter {
   private vrSampleCanvas?: HTMLCanvasElement;
   private vrInstrumentCanvas?: HTMLCanvasElement;
   private vrMixerCanvas?: HTMLCanvasElement;
+  private vrSamplesCanvas?: HTMLCanvasElement;
+  private readonly vrSampleButtons: Mesh[] = [];
   private readonly vrPanels = new Map<string, Group>();
   private vrToolbar?: Group;
   private vrToolbarCanvas?: HTMLCanvasElement;
@@ -141,6 +143,22 @@ export class StudioSpatialAdapter {
             { action: 'preview', x: 210, y: 270, w: 150, h: 66 },
             { action: 'assign', x: 390, y: 270, w: 170, h: 66 },
             { action: 'next', x: 586, y: 270, w: 150, h: 66 },
+          ] as const;
+          controls.forEach(control => {
+            const hit = new Mesh(new PlaneGeometry(control.w / 768 * 0.69, control.h / 384 * 0.345), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
+            hit.position.set(-0.345 + (control.x + control.w / 2) / 768 * 0.69, 0.1725 - (control.y + control.h / 2) / 384 * 0.345, 0.004);
+            hit.userData.sampleAction = control.action;
+            panel.add(hit); this.vrSampleButtons.push(hit);
+          });
+          this.renderVrSamples();
+        }
+        if(spec.id==='samples'){
+          this.vrSamplesCanvas = panelCanvas;
+          const controls = [
+            { action: 'previous', x: 32, y: 218, w: 150, h: 72 },
+            { action: 'next', x: 198, y: 218, w: 150, h: 72 },
+            { action: 'preview', x: 366, y: 218, w: 150, h: 72 },
+            { action: 'assign', x: 534, y: 218, w: 202, h: 72 },
           ] as const;
           controls.forEach(control => {
             const hit = new Mesh(new PlaneGeometry(control.w / 768 * 0.69, control.h / 384 * 0.345), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
@@ -286,6 +304,29 @@ export class StudioSpatialAdapter {
   private invokeInstrumentAction(action: 'waveform-previous'|'waveform-next'|'cutoff-down'|'cutoff-up'|'resonance-down'|'resonance-up'):void {
     this.onInstrumentControlAction?.(action);
     this.renderVrInstrument();
+  }
+
+  private invokeSampleAction(action: 'previous'|'next'|'preview'|'assign'):void {
+    this.onSampleBrowserAction?.(action);
+    this.renderVrSamples();
+  }
+
+  private renderVrSamples():void {
+    const ctx=this.vrSamplesCanvas?.getContext('2d');if(!ctx)return;
+    const state=this.getSampleBrowserState?.();
+    ctx.fillStyle='#111923';ctx.fillRect(0,0,768,384);
+    ctx.fillStyle='#73e6b0';ctx.font='bold 36px sans-serif';ctx.fillText('SAMPLE BROWSER',32,58);
+    if(!state||state.count===0){
+      ctx.fillStyle='#dce7ef';ctx.font='24px sans-serif';ctx.fillText('No saved samples yet',32,142);
+      ctx.fillStyle='#8797a8';ctx.font='18px sans-serif';ctx.fillText('Import or generate a sound in the workstation.',32,180);
+    } else {
+      ctx.fillStyle='#f0f7f4';ctx.font='bold 28px sans-serif';ctx.fillText(state.name.slice(0,34),32,132);
+      ctx.fillStyle='#a7b5c3';ctx.font='19px sans-serif';ctx.fillText(state.origin.toUpperCase()+'  ·  '+state.index+' / '+state.count,32,172);
+      const labels=[['PREVIOUS',32,218,150],['NEXT',198,218,150],['PREVIEW',366,218,150],['ASSIGN TO SAMPLER',534,218,202]] as const;
+      for(const [label,x,y,w] of labels){ctx.fillStyle='#273747';ctx.fillRect(x,y,w,72);ctx.fillStyle='#f0f7f4';ctx.font='bold 18px sans-serif';ctx.textAlign='center';ctx.fillText(label,x+w/2,y+43);}
+      ctx.textAlign='left';ctx.fillStyle='#8797a8';ctx.font='16px sans-serif';ctx.fillText('Assign replaces the selected Sampler track source.',32,340);
+    }
+    this.vrPanels.get('samples')?.children.forEach(child=>{const material=(child as Mesh).material as MeshBasicMaterial;if(material?.map)material.map.needsUpdate=true;});
   }
 
   private renderVrInstrument():void {
@@ -562,6 +603,10 @@ export class StudioSpatialAdapter {
         const localButton=button.parent!.worldToLocal(point.clone());
         if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.075&&Math.abs(localButton.y-button.position.y)<0.045&&Math.abs(localButton.z)<0.09){this.invokeSampleAction(button.userData.sampleAction);this.slotPinchConsumed=true;return;}
       }
+      if(this.vrPanels.get('samples')?.visible) for(const button of this.vrSampleButtons){
+        const localButton=button.parent!.worldToLocal(point.clone());
+        if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.10&&Math.abs(localButton.y-button.position.y)<0.055&&Math.abs(localButton.z)<0.09){this.invokeSampleAction(button.userData.sampleAction);this.slotPinchConsumed=true;return;}
+      }
       if(this.vrPanels.get('instrument')?.visible) for(const button of this.vrInstrumentButtons){
         const localButton=button.parent!.worldToLocal(point.clone());
         if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.075&&Math.abs(localButton.y-button.position.y)<0.04&&Math.abs(localButton.z)<0.09){this.invokeInstrumentAction(button.userData.instrumentAction);this.slotPinchConsumed=true;return;}
@@ -759,6 +804,8 @@ export class StudioSpatialAdapter {
           this.world.player.getWorldQuaternion(this.controllerQuaternion);
           this.controllerDirection.applyQuaternion(this.controllerQuaternion).normalize();
           this.controllerRaycaster.ray.direction.copy(this.controllerDirection);
+          const sampleHit=this.vrPanels.get('samples')?.visible ? this.controllerRaycaster.intersectObjects(this.vrSampleButtons,false)[0]?.object : undefined;
+          if(sampleHit){this.invokeSampleAction(sampleHit.userData.sampleAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const sampleHit=this.vrPanels.get('samples')?.visible ? this.controllerRaycaster.intersectObjects(this.vrSampleButtons,false)[0]?.object : undefined;
           if(sampleHit){this.invokeSampleAction(sampleHit.userData.sampleAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const instrumentHit=this.vrPanels.get('instrument')?.visible ? this.controllerRaycaster.intersectObjects(this.vrInstrumentButtons,false)[0]?.object : undefined;
