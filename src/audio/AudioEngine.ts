@@ -65,6 +65,7 @@ export class AudioEngine implements RackModule {
   private sampleBuffer: AudioBuffer | undefined;
   private readonly drumSampleBuffers = new Map<number, AudioBuffer>();
   private readonly keyboardSampleBuffers = new Map<number, AudioBuffer>();
+  private readonly frettedSampleBuffers = new Map<number, AudioBuffer>();
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
     loopStart: 0, loopEnd: 1, rootNote: 60, playbackMode: 'gate',
@@ -183,6 +184,16 @@ export class AudioEngine implements RackModule {
     this.keyboardSampleBuffers.clear();
     for (const [rootNote, buffer] of decoded) this.keyboardSampleBuffers.set(rootNote, buffer);
   }
+  async loadFrettedSamples(samples: readonly { rootNote: number; data: ArrayBuffer }[]): Promise<void> {
+    const context = this.runtime.requireContext();
+    const decoded = await Promise.all(samples.map(async item => {
+      if (!Number.isInteger(item.rootNote) || item.rootNote < 0 || item.rootNote > 127) throw new Error('Fretted sample root note must be between 0 and 127.');
+      return [item.rootNote, await context.decodeAudioData(item.data.slice(0))] as const;
+    }));
+    this.frettedSampleBuffers.clear();
+    for (const [rootNote, buffer] of decoded) this.frettedSampleBuffers.set(rootNote, buffer);
+  }
+  get hasFrettedSamples(): boolean { return this.frettedSampleBuffers.size > 0; }
   get hasKeyboardSamples(): boolean { return this.keyboardSampleBuffers.size > 0; }
   get hasDrumKitSamples(): boolean { return this.drumSampleBuffers.size > 0; }
 
@@ -295,7 +306,17 @@ export class AudioEngine implements RackModule {
       return oscillator;
     };
 
-    if (this.instrumentType === 'synth') {
+    if (this.frettedSampleBuffers.size > 0) {
+      const nearest = [...this.frettedSampleBuffers.entries()].sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch))[0]!;
+      const sample = context.createBufferSource(); sample.buffer = nearest[1];
+      sample.playbackRate.setValueAtTime(midiToFrequency(pitch) / midiToFrequency(nearest[0]), startTime);
+      sample.connect(envelope); sources.push(sample); nodes.push(sample);
+      pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
+      const fadeSeconds = Math.min(0.018, nearest[1].duration * 0.08);
+      envelope.gain.setValueAtTime(amplitude, startTime);
+      envelope.gain.setValueAtTime(amplitude, startTime + Math.max(0, nearest[1].duration - fadeSeconds));
+      envelope.gain.linearRampToValueAtTime(0.0001, startTime + nearest[1].duration);
+    } else if (this.instrumentType === 'synth') {
       addOscillator(this.synthWaveform, 1);
     } else if (this.instrumentType === 'piano' && this.keyboardSampleBuffers.size > 0) {
       const nearest = [...this.keyboardSampleBuffers.entries()].sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch))[0]!;
