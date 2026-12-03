@@ -460,20 +460,30 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     updateProjectUi();
   }, () => {
     const asset = spatialSampleAssets[spatialSampleIndex];
+    const pageStart = Math.floor(spatialSampleIndex / 4) * 4;
     const track = activeTrack();
-    return asset ? {
-      name: asset.name,
+    return {
+      name: asset?.name ?? '',
       index: spatialSampleIndex + 1,
       count: spatialSampleAssets.length,
-      origin: asset.origin,
+      origin: asset?.origin ?? '',
       filterLabel: ({ all: 'ALL', 'ai-generated': 'AI GEN', 'ai-transformed': 'AI EDIT', 'user-import': 'IMPORTED' } as Record<string, string>)[assetFilterSelect?.value ?? 'all'] ?? 'ALL',
       samplerName: track?.instrumentType === 'sampler' ? track.name : undefined,
-      canAssign: Boolean(track?.instrumentType === 'sampler' && !recorder.isRecording && !anyTransportPlaying()),
+      canAssign: Boolean(asset && track?.instrumentType === 'sampler' && !recorder.isRecording && !anyTransportPlaying()),
       audioReady,
-    } : { name: '', index: 0, count: 0, origin: '', filterLabel: ({ all: 'ALL', 'ai-generated': 'AI GEN', 'ai-transformed': 'AI EDIT', 'user-import': 'IMPORTED' } as Record<string, string>)[assetFilterSelect.value] ?? 'ALL', canAssign: false, audioReady };
-  }, action => {
+      items: spatialSampleAssets.slice(pageStart, pageStart + 4).map((item, slot) => ({ name: item.name, origin: item.origin, selected: pageStart + slot === spatialSampleIndex })),
+  }, (action, selectedSlot) => {
     if (action === 'previous' || action === 'next') {
-      if (spatialSampleAssets.length) spatialSampleIndex = (spatialSampleIndex + (action === 'next' ? 1 : -1) + spatialSampleAssets.length) % spatialSampleAssets.length;
+      const pageCount = Math.max(1, Math.ceil(spatialSampleAssets.length / 4));
+      const currentPage = Math.floor(spatialSampleIndex / 4);
+      const nextPage = (currentPage + (action === 'next' ? 1 : -1) + pageCount) % pageCount;
+      spatialSampleIndex = Math.min(nextPage * 4, Math.max(0, spatialSampleAssets.length - 1));
+      return;
+    }
+    if (action === 'select') {
+      const pageStart = Math.floor(spatialSampleIndex / 4) * 4;
+      const selected = pageStart + (selectedSlot ?? -1);
+      if (selected >= pageStart && selected < Math.min(pageStart + 4, spatialSampleAssets.length)) spatialSampleIndex = selected;
       return;
     }
     if (action === 'filter-next') {
