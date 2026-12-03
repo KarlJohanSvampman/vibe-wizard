@@ -43,6 +43,8 @@ export class StudioSpatialAdapter {
   private menuRows: Array<{ label: string; value: string }> = [];
   private readonly representationGroups = new Map<number, Group>();
   private readonly vrPanelButtons: Mesh[] = [];
+  private readonly vrPanelHandleButtons: Mesh[] = [];
+  private vrPanelDrag?: { id: string; offset: Vector3 };
   private readonly vrTransportButtons: Mesh[] = [];
   private readonly vrMixerButtons: Mesh[] = [];
   private readonly vrInstrumentButtons: Mesh[] = [];
@@ -208,6 +210,11 @@ export class StudioSpatialAdapter {
         const surface=new Mesh(new PlaneGeometry(0.69,0.345),new MeshBasicMaterial({map:texture,side:2}));
         surface.position.z=0.001;panel.add(surface);
       }
+      const handleHit = new Mesh(new PlaneGeometry(0.69, 0.06), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
+      handleHit.position.set(0, 0.145, 0.018); handleHit.userData.vrPanelId = spec.id;
+      panel.add(handleHit); this.vrPanelHandleButtons.push(handleHit);
+      const grip = new Mesh(new BoxGeometry(0.12, 0.008, 0.006), new MeshBasicMaterial({ color: 0x73e6b0 }));
+      grip.position.set(0, 0.16, 0.012); panel.add(grip);
       panel.position.set((index%2)*0.42-0.21,-0.08-Math.floor(index/2)*0.32,-0.34);
       if(spec.id==='transport'){
         (['play','stop','record'] as const).forEach((action,index)=>{
@@ -218,7 +225,44 @@ export class StudioSpatialAdapter {
       }
       panel.visible=this.vrPanelState.get(spec.id)??false;this.vrPanels.set(spec.id,panel);this.root.add(panel);
     });
+    this.restoreVrWorkspaceLayout();
     this.renderVrToolbar();
+  }
+
+  private saveVrWorkspaceLayout(): void {
+    try {
+      const panels: Record<string, { position: [number, number, number]; visible: boolean }> = {};
+      for (const [id, panel] of this.vrPanels) panels[id] = {
+        position: [panel.position.x, panel.position.y, panel.position.z],
+        visible: panel.visible,
+      };
+      window.localStorage.setItem('vibe-wizard-vr-workspace-layout-v1', JSON.stringify({ panels }));
+    } catch {
+      // Private browsing or storage restrictions should never break the VR workspace.
+    }
+  }
+
+  private restoreVrWorkspaceLayout(): void {
+    try {
+      const raw = window.localStorage.getItem('vibe-wizard-vr-workspace-layout-v1');
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { panels?: Record<string, { position?: unknown; visible?: unknown }> };
+      for (const [id, value] of Object.entries(saved.panels ?? {})) {
+        const panel = this.vrPanels.get(id);
+        const position = value?.position;
+        if (!panel || !Array.isArray(position) || position.length !== 3 ||
+          !position.every(item => typeof item === 'number' && Number.isFinite(item))) continue;
+        const [x, y, z] = position as number[];
+        if (Math.abs(x) > 3 || Math.abs(y) > 3 || Math.abs(z) > 3) continue;
+        panel.position.set(x, y, z);
+        if (typeof value.visible === 'boolean') {
+          panel.visible = value.visible;
+          this.vrPanelState.set(id, value.visible);
+        }
+      }
+    } catch {
+      // Ignore malformed or unavailable saved layouts and use the default layout.
+    }
   }
 
   private renderVrToolbar(): void {
@@ -337,7 +381,7 @@ export class StudioSpatialAdapter {
   private toggleVrPanel(id:string):void {
     const panel=this.vrPanels.get(id);if(!panel)return;
     const visible=!(this.vrPanelState.get(id)??false);this.vrPanelState.set(id,visible);
-    panel.visible=visible;if(id==='samples')this.renderVrSamples();this.renderVrToolbar();
+    panel.visible=visible;if(id==='samples')this.renderVrSamples();this.renderVrToolbar();this.saveVrWorkspaceLayout();
     if(id==='samples'&&visible)this.renderVrSamples();
   }
 
@@ -576,6 +620,23 @@ export class StudioSpatialAdapter {
       const pinching = point.distanceTo(thumb) < 0.028;
       const pinchStarted = pinching && !this.leftWasPinching;
       this.leftWasPinching = pinching;
+      if (this.vrPanelDrag) {
+        const panel = this.vrPanels.get(this.vrPanelDrag.id);
+        if (pinching && panel) panel.position.copy(local).sub(this.vrPanelDrag.offset);
+        else { this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
+        return;
+      }
+      if (pinchStarted) for (const handle of this.vrPanelHandleButtons) {
+        const panel = this.vrPanels.get(String(handle.userData.vrPanelId));
+        if (!panel?.visible) continue;
+        const handleLocal = handle.parent!.worldToLocal(point.clone());
+        if (Math.abs(handleLocal.x - handle.position.x) < 0.35 &&
+          Math.abs(handleLocal.y - handle.position.y) < 0.035 && Math.abs(handleLocal.z) < 0.09) {
+          this.vrPanelDrag = { id: String(handle.userData.vrPanelId), offset: local.clone().sub(panel.position) };
+          this.slotPinchConsumed = true;
+          return;
+        }
+      }
       if(this.vrPanels.get('samples')?.visible) for(const button of this.vrSampleButtons){
         const localButton=button.parent!.worldToLocal(point.clone());
         if(pinchStarted&&Math.abs(localButton.x-button.position.x)<Number(button.userData.hitHalfWidth??0.075)&&Math.abs(localButton.y-button.position.y)<Number(button.userData.hitHalfHeight??0.045)&&Math.abs(localButton.z)<0.09){this.invokeSampleAction(button.userData.sampleAction,button.userData.sampleIndex);this.slotPinchConsumed=true;return;}
