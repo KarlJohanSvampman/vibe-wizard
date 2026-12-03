@@ -61,7 +61,7 @@ export class StudioSpatialAdapter {
   private readonly stopFrame: () => void;
   private readonly stopVisibility: () => void;
 
-  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void, private readonly getMixerState?: () => { name: string; index: number; count: number; volume: number; pan: number; muted: boolean; solo: boolean } | undefined, private readonly onMixerAction?: (action: 'previous' | 'next' | 'volume-down' | 'volume-up' | 'pan-left' | 'pan-right' | 'mute' | 'solo') => void, private readonly getInstrumentState?: () => { name: string; instrumentType: string; waveform: OscillatorType; cutoff: number; resonance: number } | undefined, private readonly onInstrumentControlAction?: (action: 'waveform-previous' | 'waveform-next' | 'cutoff-down' | 'cutoff-up' | 'resonance-down' | 'resonance-up') => void, private readonly getSampleBrowserState?: () => { name: string; index: number; count: number; origin: string; filterLabel: string; samplerName?: string; canAssign: boolean; audioReady: boolean } | undefined, private readonly onSampleBrowserAction?: (action: 'previous' | 'next' | 'filter-next' | 'preview' | 'stop-preview' | 'assign') => void) {
+  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void, private readonly getMixerState?: () => { name: string; index: number; count: number; volume: number; pan: number; muted: boolean; solo: boolean } | undefined, private readonly onMixerAction?: (action: 'previous' | 'next' | 'volume-down' | 'volume-up' | 'pan-left' | 'pan-right' | 'mute' | 'solo') => void, private readonly getInstrumentState?: () => { name: string; instrumentType: string; waveform: OscillatorType; cutoff: number; resonance: number } | undefined, private readonly onInstrumentControlAction?: (action: 'waveform-previous' | 'waveform-next' | 'cutoff-down' | 'cutoff-up' | 'resonance-down' | 'resonance-up') => void, private readonly getSampleBrowserState?: () => { name: string; index: number; count: number; origin: string; filterLabel: string; samplerName?: string; canAssign: boolean; audioReady: boolean; items: Array<{ name: string; origin: string; selected: boolean }> } | undefined, private readonly onSampleBrowserAction?: (action: 'previous' | 'next' | 'filter-next' | 'preview' | 'stop-preview' | 'assign' | 'select', index?: number) => void) {
     this.root.name = 'vibe-wizard-spatial-studio';
     this.root.visible = world.visibilityState.value !== VisibilityState.NonImmersive;
     this.roomRoot.visible = this.root.visible;
@@ -150,6 +150,14 @@ export class StudioSpatialAdapter {
             hit.userData.sampleAction = control.action;
             panel.add(hit); this.vrSampleButtons.push(hit);
           });
+          for (let slot = 0; slot < 4; slot += 1) {
+            const column = slot % 2, row = Math.floor(slot / 2);
+            const hit = new Mesh(new PlaneGeometry(350 / 768 * 0.69, 72 / 384 * 0.345), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
+            hit.position.set(-0.345 + (20 + column * 378 + 175) / 768 * 0.69, 0.1725 - (88 + row * 82 + 36) / 384 * 0.345, 0.004);
+            hit.userData.sampleAction = 'select'; hit.userData.sampleIndex = slot;
+            hit.userData.hitHalfWidth = 0.16; hit.userData.hitHalfHeight = 0.034;
+            panel.add(hit); this.vrSampleButtons.push(hit);
+          }
           this.renderVrSamples();
         }
         if(spec.id==='instrument'){
@@ -262,8 +270,8 @@ export class StudioSpatialAdapter {
 
   refreshSampleBrowser():void { this.renderVrSamples(); }
 
-  private invokeSampleAction(action: 'previous'|'next'|'filter-next'|'preview'|'stop-preview'|'assign'):void {
-    this.onSampleBrowserAction?.(action);
+  private invokeSampleAction(action: 'previous'|'next'|'filter-next'|'preview'|'stop-preview'|'assign'|'select', index?: number):void {
+    this.onSampleBrowserAction?.(action, index);
     this.renderVrSamples();
   }
 
@@ -271,18 +279,24 @@ export class StudioSpatialAdapter {
     const ctx=this.vrSampleCanvas?.getContext('2d');if(!ctx)return;
     const state=this.getSampleBrowserState?.();
     ctx.fillStyle='#111923';ctx.fillRect(0,0,768,384);
-    ctx.fillStyle='#73e6b0';ctx.font='bold 38px sans-serif';ctx.fillText('SAMPLE BROWSER',32,64);
+    ctx.fillStyle='#73e6b0';ctx.font='bold 34px sans-serif';ctx.fillText('SAMPLE BROWSER',24,48);
     if(!state || state.count===0){
-      ctx.fillStyle='#dce7ef';ctx.font='24px sans-serif';ctx.fillText('No saved audio assets yet',32,160);
-      ctx.fillStyle='#8797a8';ctx.font='18px sans-serif';ctx.fillText('Import or generate a sound in the workstation',32,198);
+      ctx.fillStyle='#dce7ef';ctx.font='24px sans-serif';ctx.fillText('No saved audio assets yet',32,145);
+      ctx.fillStyle='#8797a8';ctx.font='18px sans-serif';ctx.fillText('Import or generate a sound in the workstation',32,184);
     } else {
-      ctx.fillStyle='#f0f7f4';ctx.font='bold 27px sans-serif';ctx.fillText(state.name.slice(0,38),32,132);
-      ctx.fillStyle='#a7b5c3';ctx.font='20px sans-serif';ctx.fillText(state.origin+'  ·  '+state.index+' / '+state.count,32,170);
-      ctx.fillStyle='#dce7ef';ctx.font='19px sans-serif';ctx.fillText(state.samplerName?'TARGET  '+state.samplerName:'Select a Sampler track to assign',32,215);
-      const button=(x:number,w:number,label:string,active=true)=>{ctx.fillStyle=active?'#285744':'#303943';ctx.fillRect(x,270,w,66);ctx.fillStyle='#f0f7f4';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText(label,x+w/2,311);};
-      button(20,100,'PREV');button(128,135,state.filterLabel);button(271,130,'PREVIEW');button(409,100,'STOP');button(517,125,'ASSIGN',state.canAssign);button(650,100,'NEXT');
-      ctx.textAlign='left';ctx.fillStyle='#8797a8';ctx.font='16px sans-serif';
-      ctx.fillText(state.audioReady?'Audio ready':'Enable audio to hear samples',32,366);
+      ctx.fillStyle='#a7b5c3';ctx.font='17px sans-serif';ctx.textAlign='right';ctx.fillText(state.filterLabel+'  ·  PAGE '+Math.ceil(state.index/4)+' / '+Math.max(1,Math.ceil(state.count/4)),744,46);ctx.textAlign='left';
+      state.items.forEach((item,slot)=>{
+        const column=slot%2,row=Math.floor(slot/2),x=20+column*378,y=68+row*82;
+        ctx.fillStyle=item.selected?'#245c48':'#202d3a';ctx.fillRect(x,y,350,72);
+        ctx.strokeStyle=item.selected?'#73e6b0':'#405163';ctx.lineWidth=item.selected?3:1;ctx.strokeRect(x+1,y+1,348,70);
+        ctx.fillStyle='#f0f7f4';ctx.font='bold 19px sans-serif';ctx.fillText(item.name.length>29?item.name.slice(0,27)+'…':item.name,x+14,y+29);
+        ctx.fillStyle='#9eafbf';ctx.font='15px sans-serif';ctx.fillText(item.origin.toUpperCase(),x+14,y+53);
+        if(item.selected){ctx.fillStyle='#73e6b0';ctx.font='bold 14px sans-serif';ctx.textAlign='right';ctx.fillText('SELECTED',x+334,y+53);ctx.textAlign='left';}
+      });
+      const button=(x:number,w:number,label:string,active=true)=>{ctx.fillStyle=active?'#285744':'#303943';ctx.fillRect(x,270,w,66);ctx.fillStyle='#f0f7f4';ctx.font='bold 18px sans-serif';ctx.textAlign='center';ctx.fillText(label,x+w/2,311);};
+      button(20,100,'PAGE −');button(128,135,state.filterLabel);button(271,130,'PREVIEW');button(409,100,'STOP');button(517,125,'ASSIGN',state.canAssign);button(650,100,'PAGE +');
+      ctx.textAlign='left';ctx.fillStyle='#dce7ef';ctx.font='16px sans-serif';ctx.fillText(state.samplerName?'TARGET  '+state.samplerName:'Select a Sampler track to assign',24,360);
+      ctx.textAlign='right';ctx.fillStyle='#8797a8';ctx.fillText(state.audioReady?'Audio ready':'Audio starts on first interaction',744,360);ctx.textAlign='left';
     }
     this.vrPanels.get('samples')?.children.forEach(child=>{const material=(child as Mesh).material as MeshBasicMaterial;if(material?.map)material.map.needsUpdate=true;});
   }
@@ -564,7 +578,7 @@ export class StudioSpatialAdapter {
       this.leftWasPinching = pinching;
       if(this.vrPanels.get('samples')?.visible) for(const button of this.vrSampleButtons){
         const localButton=button.parent!.worldToLocal(point.clone());
-        if(pinchStarted&&Math.abs(localButton.x-button.position.x)<0.075&&Math.abs(localButton.y-button.position.y)<0.045&&Math.abs(localButton.z)<0.09){this.invokeSampleAction(button.userData.sampleAction);this.slotPinchConsumed=true;return;}
+        if(pinchStarted&&Math.abs(localButton.x-button.position.x)<Number(button.userData.hitHalfWidth??0.075)&&Math.abs(localButton.y-button.position.y)<Number(button.userData.hitHalfHeight??0.045)&&Math.abs(localButton.z)<0.09){this.invokeSampleAction(button.userData.sampleAction,button.userData.sampleIndex);this.slotPinchConsumed=true;return;}
       }
       if(this.vrPanels.get('instrument')?.visible) for(const button of this.vrInstrumentButtons){
         const localButton=button.parent!.worldToLocal(point.clone());
@@ -764,7 +778,7 @@ export class StudioSpatialAdapter {
           this.controllerDirection.applyQuaternion(this.controllerQuaternion).normalize();
           this.controllerRaycaster.ray.direction.copy(this.controllerDirection);
           const sampleHit=this.vrPanels.get('samples')?.visible ? this.controllerRaycaster.intersectObjects(this.vrSampleButtons,false)[0]?.object : undefined;
-          if(sampleHit){this.invokeSampleAction(sampleHit.userData.sampleAction);this.controllerTriggerDown.set(hand,pressed);continue;}
+          if(sampleHit){this.invokeSampleAction(sampleHit.userData.sampleAction,sampleHit.userData.sampleIndex);this.controllerTriggerDown.set(hand,pressed);continue;}
           const instrumentHit=this.vrPanels.get('instrument')?.visible ? this.controllerRaycaster.intersectObjects(this.vrInstrumentButtons,false)[0]?.object : undefined;
           if(instrumentHit){this.invokeInstrumentAction(instrumentHit.userData.instrumentAction);this.controllerTriggerDown.set(hand,pressed);continue;}
           const mixerHit=this.vrPanels.get('mixer')?.visible ? this.controllerRaycaster.intersectObjects(this.vrMixerButtons,false)[0]?.object : undefined;
