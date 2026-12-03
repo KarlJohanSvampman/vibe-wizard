@@ -693,6 +693,7 @@ export class StudioSpatialAdapter {
         if (hover >= 0) this.slotGroups[hover]!.userData.dwellConfirmed = false;
       }
     } else {
+      if (this.vrPanelDrag) { this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
       this.slotPinchStartedAt = 0; this.slotPinchConsumed = false; this.slotHoverIndex = -1; this.leftWasPinching = false;
     }
 
