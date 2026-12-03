@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryAudioAssetStore } from './AudioAssetStore.js';
 import { generateKeyboardInstrument, KEYBOARD_SAMPLE_ROOT_NOTES, midiNoteName } from './KeyboardInstrumentGeneration.js';
-import type { AudioGenerationProvider } from '../ai/AudioGenerationProvider.js';
+import type { AudioGenerationProvider, AudioGenerationRequest } from '../ai/AudioGenerationProvider.js';
 
 function fakeProvider(failAt?: number): AudioGenerationProvider {
   let calls = 0;
   return {
     id: 'fake-keyboard',
-    async generateSample(request) {
+    async generateSample(request: AudioGenerationRequest) {
       calls += 1;
       if (calls === failAt) throw new Error('generation failed');
       return { jobId: 'job-' + calls, providerId: 'fake-keyboard', fileName: 'note.mp3', mimeType: 'audio/mpeg', data: new Uint8Array([1, 2, 3]).buffer };

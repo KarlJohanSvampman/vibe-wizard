@@ -60,7 +60,7 @@ export async function assembleDrumKitPackage(
   }));
 
   const zones: InstrumentSampleZone[] = loaded.map(({ pad, asset }) => ({
-    id: 'pad-' + pad.id,
+    id: 'pad-' + pad.padId,
     assetId: asset.id,
     rootNote: pad.midiNote,
     lowNote: pad.midiNote,

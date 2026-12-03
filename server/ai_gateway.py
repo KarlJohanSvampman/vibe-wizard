@@ -27,6 +27,12 @@ JOB_TTL_SECONDS = 30 * 60
 # Replace it with Redis/a durable queue before running multiple worker processes.
 JOBS: dict[str, dict[str, Any]] = {}
 
+app = FastAPI(
+    title="Vibe-Wizard AI Audio Gateway",
+    description="Local server-side bridge from Vibe-Wizard to an audio-generation provider.",
+    version="0.1.0",
+)
+
 
 class GenerateAudioRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -517,12 +523,6 @@ async def _run_generation(job_id: str, request: GenerateAudioRequest) -> None:
             message=str(error)[:400] or "Audio generation failed.",
         )
 
-
-app = FastAPI(
-    title="Vibe-Wizard AI Audio Gateway",
-    description="Local server-side bridge from Vibe-Wizard to an audio-generation provider.",
-    version="0.1.0",
-)
 
 origins = [
     origin.strip()
