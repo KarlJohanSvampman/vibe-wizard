@@ -466,13 +466,26 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       index: spatialSampleIndex + 1,
       count: spatialSampleAssets.length,
       origin: asset.origin,
+      filterLabel: ({ all: 'ALL', 'ai-generated': 'AI GEN', 'ai-transformed': 'AI EDIT', 'user-import': 'IMPORTED' } as Record<string, string>)[assetFilterSelect.value] ?? 'ALL',
       samplerName: track?.instrumentType === 'sampler' ? track.name : undefined,
       canAssign: Boolean(track?.instrumentType === 'sampler' && !recorder.isRecording && !anyTransportPlaying()),
       audioReady,
-    } : { name: '', index: 0, count: 0, origin: '', canAssign: false, audioReady };
+    } : { name: '', index: 0, count: 0, origin: '', filterLabel: ({ all: 'ALL', 'ai-generated': 'AI GEN', 'ai-transformed': 'AI EDIT', 'user-import': 'IMPORTED' } as Record<string, string>)[assetFilterSelect.value] ?? 'ALL', canAssign: false, audioReady };
   }, action => {
     if (action === 'previous' || action === 'next') {
       if (spatialSampleAssets.length) spatialSampleIndex = (spatialSampleIndex + (action === 'next' ? 1 : -1) + spatialSampleAssets.length) % spatialSampleAssets.length;
+      return;
+    }
+    if (action === 'filter-next') {
+      const filters = ['all', 'user-import', 'ai-generated', 'ai-transformed'];
+      const current = filters.indexOf(assetFilterSelect.value);
+      assetFilterSelect.value = filters[(current + 1 + filters.length) % filters.length]!;
+      spatialSampleIndex = 0;
+      void refreshAssetBrowser().then(() => spatialAdapter.refreshSampleBrowser());
+      return;
+    }
+    if (action === 'stop-preview') {
+      if (activeAssetPreview) { activeAssetPreview.pause(); activeAssetPreview.currentTime = 0; }
       return;
     }
     const selectedAsset = spatialSampleAssets[spatialSampleIndex];

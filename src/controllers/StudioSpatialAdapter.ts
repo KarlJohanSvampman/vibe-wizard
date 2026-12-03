@@ -61,7 +61,7 @@ export class StudioSpatialAdapter {
   private readonly stopFrame: () => void;
   private readonly stopVisibility: () => void;
 
-  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void, private readonly getMixerState?: () => { name: string; index: number; count: number; volume: number; pan: number; muted: boolean; solo: boolean } | undefined, private readonly onMixerAction?: (action: 'previous' | 'next' | 'volume-down' | 'volume-up' | 'pan-left' | 'pan-right' | 'mute' | 'solo') => void, private readonly getInstrumentState?: () => { name: string; instrumentType: string; waveform: OscillatorType; cutoff: number; resonance: number } | undefined, private readonly onInstrumentControlAction?: (action: 'waveform-previous' | 'waveform-next' | 'cutoff-down' | 'cutoff-up' | 'resonance-down' | 'resonance-up') => void, private readonly getSampleBrowserState?: () => { name: string; index: number; count: number; origin: string; samplerName?: string; canAssign: boolean; audioReady: boolean } | undefined, private readonly onSampleBrowserAction?: (action: 'previous' | 'next' | 'preview' | 'assign') => void) {
+  constructor(private readonly world: World, private readonly onCommit: (placements: readonly StudioObjectPlacement[]) => void, private readonly onScratch?: (normalizedPosition: number) => void, private readonly getPlaybackPosition?: () => number | undefined, private readonly getSelectedTrackId?: () => string | undefined, private readonly onInstrumentNoteOn?: (trackId: string, sourceId: string, noteId: string, pitch: number, velocity: number, timestamp: number) => void, private readonly onInstrumentNoteOff?: (trackId: string, sourceId: string, noteId: string, timestamp: number) => void, private readonly getTrackOptions?: () => Array<{ id: string; name: string; instrumentType: string; objectType?: 'instrument-track' | 'controller-instance' }>, private readonly onTransportAction?: (action: 'play' | 'stop' | 'record') => void, private readonly getMixerState?: () => { name: string; index: number; count: number; volume: number; pan: number; muted: boolean; solo: boolean } | undefined, private readonly onMixerAction?: (action: 'previous' | 'next' | 'volume-down' | 'volume-up' | 'pan-left' | 'pan-right' | 'mute' | 'solo') => void, private readonly getInstrumentState?: () => { name: string; instrumentType: string; waveform: OscillatorType; cutoff: number; resonance: number } | undefined, private readonly onInstrumentControlAction?: (action: 'waveform-previous' | 'waveform-next' | 'cutoff-down' | 'cutoff-up' | 'resonance-down' | 'resonance-up') => void, private readonly getSampleBrowserState?: () => { name: string; index: number; count: number; origin: string; filterLabel: string; samplerName?: string; canAssign: boolean; audioReady: boolean } | undefined, private readonly onSampleBrowserAction?: (action: 'previous' | 'next' | 'filter-next' | 'preview' | 'stop-preview' | 'assign') => void) {
     this.root.name = 'vibe-wizard-spatial-studio';
     this.root.visible = world.visibilityState.value !== VisibilityState.NonImmersive;
     this.roomRoot.visible = this.root.visible;
@@ -137,10 +137,12 @@ export class StudioSpatialAdapter {
         if(spec.id==='samples'){
           this.vrSampleCanvas = panelCanvas;
           const controls = [
-            { action: 'previous', x: 32, y: 270, w: 150, h: 66 },
-            { action: 'preview', x: 210, y: 270, w: 150, h: 66 },
-            { action: 'assign', x: 390, y: 270, w: 170, h: 66 },
-            { action: 'next', x: 586, y: 270, w: 150, h: 66 },
+            { action: 'previous', x: 20, y: 270, w: 100, h: 66 },
+            { action: 'filter-next', x: 128, y: 270, w: 135, h: 66 },
+            { action: 'preview', x: 271, y: 270, w: 130, h: 66 },
+            { action: 'stop-preview', x: 409, y: 270, w: 100, h: 66 },
+            { action: 'assign', x: 517, y: 270, w: 125, h: 66 },
+            { action: 'next', x: 650, y: 270, w: 100, h: 66 },
           ] as const;
           controls.forEach(control => {
             const hit = new Mesh(new PlaneGeometry(control.w / 768 * 0.69, control.h / 384 * 0.345), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
@@ -258,7 +260,9 @@ export class StudioSpatialAdapter {
     if(this.vrMixerCanvas)this.vrPanels.get('mixer')?.children.forEach(child=>{const mesh=child as Mesh;const material=mesh.material as MeshBasicMaterial;if(material?.map)material.map.needsUpdate=true;});
   }
 
-  private invokeSampleAction(action: 'previous'|'next'|'preview'|'assign'):void {
+  refreshSampleBrowser():void { this.renderVrSamples(); }
+
+  private invokeSampleAction(action: 'previous'|'next'|'filter-next'|'preview'|'stop-preview'|'assign'):void {
     this.onSampleBrowserAction?.(action);
     this.renderVrSamples();
   }
@@ -276,7 +280,7 @@ export class StudioSpatialAdapter {
       ctx.fillStyle='#a7b5c3';ctx.font='20px sans-serif';ctx.fillText(state.origin+'  ·  '+state.index+' / '+state.count,32,170);
       ctx.fillStyle='#dce7ef';ctx.font='19px sans-serif';ctx.fillText(state.samplerName?'TARGET  '+state.samplerName:'Select a Sampler track to assign',32,215);
       const button=(x:number,w:number,label:string,active=true)=>{ctx.fillStyle=active?'#285744':'#303943';ctx.fillRect(x,270,w,66);ctx.fillStyle='#f0f7f4';ctx.font='bold 20px sans-serif';ctx.textAlign='center';ctx.fillText(label,x+w/2,311);};
-      button(32,150,'PREV');button(210,150,'PREVIEW');button(390,170,'ASSIGN',state.canAssign);button(586,150,'NEXT');
+      button(20,100,'PREV');button(128,135,state.filterLabel);button(271,130,'PREVIEW');button(409,100,'STOP');button(517,125,'ASSIGN',state.canAssign);button(650,100,'NEXT');
       ctx.textAlign='left';ctx.fillStyle='#8797a8';ctx.font='16px sans-serif';
       ctx.fillText(state.audioReady?'Audio ready':'Enable audio to hear samples',32,366);
     }

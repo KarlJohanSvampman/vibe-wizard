@@ -140,3 +140,10 @@ The spatial Sample Browser reads the existing browser-local audio asset library,
 Assignment reuses the existing AudioAssetStore, AudioEngine sampler loading, project track sampleAssetId/sampleFileName fields, and project persistence. It is blocked while recording or arrangement playback is active and requires a Sampler track to be selected. Audio decoding/loading follows the existing audio-ready behavior; the asset can still be assigned to the project before audio is enabled.
 
 Controller trigger-ray and left-hand index/thumb pinch activate Previous, Preview, Assign, and Next. The panel intentionally shows a single item at a time rather than requiring a scrollable DOM list in the headset. Validate asset browsing, preview audio, sampler assignment, and target reach on a physical Quest headset; this prototype has not been hardware-validated.
+
+
+## VR Sample Browser controls — prototype 06
+
+The Sample Browser now includes a headset filter cycle for All, Imported, AI Generated, and AI Transformed assets, using the same filter values as the desktop asset browser. Changing the filter resets selection to the first matching asset. A dedicated Stop control halts the current preview and rewinds it; starting another preview continues to replace the previous preview as before.
+
+The filter refreshes the same asset-browser query and does not create a second library. Validate filter contents against the desktop browser, preview stop/restart behavior, and controller/pinch hit targets on a physical Quest headset.
