@@ -466,7 +466,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       index: spatialSampleIndex + 1,
       count: spatialSampleAssets.length,
       origin: asset.origin,
-      filterLabel: ({ all: 'ALL', 'ai-generated': 'AI GEN', 'ai-transformed': 'AI EDIT', 'user-import': 'IMPORTED' } as Record<string, string>)[assetFilterSelect.value] ?? 'ALL',
+      filterLabel: ({ all: 'ALL', 'ai-generated': 'AI GEN', 'ai-transformed': 'AI EDIT', 'user-import': 'IMPORTED' } as Record<string, string>)[assetFilterSelect?.value ?? 'all'] ?? 'ALL',
       samplerName: track?.instrumentType === 'sampler' ? track.name : undefined,
       canAssign: Boolean(track?.instrumentType === 'sampler' && !recorder.isRecording && !anyTransportPlaying()),
       audioReady,
@@ -478,10 +478,11 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     }
     if (action === 'filter-next') {
       const filters = ['all', 'user-import', 'ai-generated', 'ai-transformed'];
+      if (!assetFilterSelect) return;
       const current = filters.indexOf(assetFilterSelect.value);
       assetFilterSelect.value = filters[(current + 1 + filters.length) % filters.length]!;
       spatialSampleIndex = 0;
-      void refreshAssetBrowser().then(() => spatialAdapter.refreshSampleBrowser());
+      void refreshAssetBrowser().then(() => studioSpatialAdapter.refreshSampleBrowser());
       return;
     }
     if (action === 'stop-preview') {
