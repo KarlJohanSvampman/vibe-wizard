@@ -1,5 +1,7 @@
 # Vibe-Wizard
 
+"Let's facilitate conversion between man and his mind and music to get him off the ground"
+
 **Create instruments. Shape sounds. Make music.**
 
 Vibe-Wizard is a browser-first digital audio workstation for immersive music creation in VR, with desktop development and editing support. It combines a modular instrument rack, expressive spatial controllers, a sequencer, and AI-assisted sample and instrument creation.
