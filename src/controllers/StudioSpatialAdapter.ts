@@ -49,7 +49,7 @@ export class StudioSpatialAdapter {
   private vrPanelResize?: { id: string; startRadius: number; startScale: number };
   private readonly vrAlignmentGuides = new Group();
   private readonly vrAlignmentX = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x73e6b0, transparent: true, opacity: 0.9 }));
-  private readonly vrAlignmentY = new LineSegments(new (requireBufferGeometry())(), new LineBasicMaterial({ color: 0x73e6b0, transparent: true, opacity: 0.9 }));
+  private readonly vrAlignmentY = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x73e6b0, transparent: true, opacity: 0.9 }));
   private readonly vrWorkspaceResetButton: Mesh[] = [];
   private readonly vrTransportButtons: Mesh[] = [];
   private readonly vrMixerButtons: Mesh[] = [];
@@ -108,6 +108,9 @@ export class StudioSpatialAdapter {
     this.vrPanels.clear();
     if (this.vrToolbar) this.disposeGroup(this.vrToolbar);
     this.vrToolbarTexture?.dispose();
+    this.vrAlignmentX.geometry.dispose(); this.vrAlignmentY.geometry.dispose();
+    (this.vrAlignmentX.material as LineBasicMaterial).dispose();
+    (this.vrAlignmentY.material as LineBasicMaterial).dispose();
   }
 
 
@@ -698,7 +701,7 @@ export class StudioSpatialAdapter {
       if (this.vrPanelDrag) {
         const panel = this.vrPanels.get(this.vrPanelDrag.id);
         if (pinching && panel) { panel.position.copy(local).sub(this.vrPanelDrag.offset); this.alignDraggedVrPanel(panel); }
-        else { if (panel) this.snapVrPanel(panel); this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
+        else { if (panel) this.snapVrPanel(panel); this.vrPanelDrag = undefined; this.vrAlignmentGuides.visible = false; this.saveVrWorkspaceLayout(); }
         return;
       }
       if (this.vrPanelResize) {
