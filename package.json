@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "iwsdk dev restart --open --foreground",
+    "dev": "node scripts/dev-browser.mjs",
     "dev:runtime": "vite",
     "dev:down": "iwsdk dev down",
     "dev:status": "iwsdk dev status",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:iwsdk": "iwsdk dev restart --open --foreground"
   },
   "dependencies": {
     "@iwsdk/core": "^1.1.0",
