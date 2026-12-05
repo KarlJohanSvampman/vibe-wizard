@@ -1,9 +1,10 @@
 import { VisibilityState, type World } from '@iwsdk/core';
 import {
-  AmbientLight, BoxGeometry, CircleGeometry, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  AmbientLight, BufferGeometry, BoxGeometry, CircleGeometry, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   RingGeometry, SphereGeometry, Vector3, Quaternion, Raycaster, EdgesGeometry, LineBasicMaterial, LineSegments, CanvasTexture, PlaneGeometry,
 } from 'three';
 import type { StudioObjectPlacement } from './ControllerModel.js';
+import { alignPanel, type AlignmentGuide } from './VrWorkspaceAlignment.js';
 
 /** Recognisable procedural studio props, plus a hand-scratchable VR turntable. */
 export class StudioSpatialAdapter {
@@ -46,6 +47,9 @@ export class StudioSpatialAdapter {
   private readonly vrPanelHandleButtons: Mesh[] = [];
   private vrPanelDrag?: { id: string; offset: Vector3 };
   private vrPanelResize?: { id: string; startRadius: number; startScale: number };
+  private readonly vrAlignmentGuides = new Group();
+  private readonly vrAlignmentX = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x73e6b0, transparent: true, opacity: 0.9 }));
+  private readonly vrAlignmentY = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0x73e6b0, transparent: true, opacity: 0.9 }));
   private readonly vrWorkspaceResetButton: Mesh[] = [];
   private readonly vrTransportButtons: Mesh[] = [];
   private readonly vrMixerButtons: Mesh[] = [];
@@ -104,6 +108,9 @@ export class StudioSpatialAdapter {
     this.vrPanels.clear();
     if (this.vrToolbar) this.disposeGroup(this.vrToolbar);
     this.vrToolbarTexture?.dispose();
+    this.vrAlignmentX.geometry.dispose(); this.vrAlignmentY.geometry.dispose();
+    (this.vrAlignmentX.material as LineBasicMaterial).dispose();
+    (this.vrAlignmentY.material as LineBasicMaterial).dispose();
   }
 
 
@@ -123,6 +130,9 @@ export class StudioSpatialAdapter {
     const resetHit = new Mesh(new PlaneGeometry(0.12, 0.035), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
     resetHit.position.set(0.39, -0.096, 0.003); toolbar.add(resetHit); this.vrWorkspaceResetButton.push(resetHit);
     this.vrToolbar=toolbar; this.root.add(toolbar);
+    this.vrAlignmentGuides.add(this.vrAlignmentX, this.vrAlignmentY);
+    this.vrAlignmentGuides.visible = false;
+    this.root.add(this.vrAlignmentGuides);
     const specs=[
       {id:'transport',title:'TRANSPORT',detail:'Playback and recording controls',color:0x263e50},
       {id:'mixer',title:'TRACK MIXER',detail:'Track levels · mute · solo',color:0x344052},
@@ -289,11 +299,46 @@ export class StudioSpatialAdapter {
   private snapVrPanel(panel: Group): void {
     const snap = (value: number) => Math.round(value / 0.05) * 0.05;
     panel.position.set(
-      Math.max(-2.5, Math.min(2.5, snap(panel.position.x))),
-      Math.max(-2.5, Math.min(2.5, snap(panel.position.y))),
+      Math.max(-2.5, Math.min(2.5, panel.position.x)),
+      Math.max(-2.5, Math.min(2.5, panel.position.y)),
       Math.max(-2.5, Math.min(2.5, snap(panel.position.z))),
     );
     panel.scale.setScalar(Math.max(0.65, Math.min(1.5, Math.round(panel.scale.x / 0.05) * 0.05)));
+    this.vrAlignmentGuides.visible = false;
+  }
+
+  /** Apply magnetic edge/centre alignment and draw temporary guide lines. */
+  private alignDraggedVrPanel(panel: Group): void {
+    const halfWidth = 0.36 * panel.scale.x;
+    const halfHeight = 0.21 * panel.scale.y;
+    const moving = { id: panel.name, x: panel.position.x, y: panel.position.y, halfWidth, halfHeight };
+    const others = [...this.vrPanels.entries()]
+      .filter(([id, other]) => id !== panel.name.replace('vr-panel-', '') && other.visible)
+      .map(([id, other]) => ({
+        id, x: other.position.x, y: other.position.y,
+        halfWidth: 0.36 * other.scale.x, halfHeight: 0.21 * other.scale.y,
+      }));
+    const result = alignPanel(moving, others, {
+      threshold: 0.055,
+      bounds: { minX: -2.5, maxX: 2.5, minY: -2.5, maxY: 2.5 },
+    });
+    panel.position.x = result.x;
+    panel.position.y = result.y;
+    this.renderVrAlignmentGuides(result.guides, panel.position.z);
+  }
+
+  private renderVrAlignmentGuides(guides: readonly AlignmentGuide[], z: number): void {
+    const xGuide = guides.find(guide => guide.axis === 'x');
+    const yGuide = guides.find(guide => guide.axis === 'y');
+    this.vrAlignmentX.geometry.setFromPoints(xGuide
+      ? [new Vector3(xGuide.coordinate, -2.5, z + 0.012), new Vector3(xGuide.coordinate, 2.5, z + 0.012)]
+      : []);
+    this.vrAlignmentY.geometry.setFromPoints(yGuide
+      ? [new Vector3(-2.5, yGuide.coordinate, z + 0.012), new Vector3(2.5, yGuide.coordinate, z + 0.012)]
+      : []);
+    this.vrAlignmentX.visible = Boolean(xGuide);
+    this.vrAlignmentY.visible = Boolean(yGuide);
+    this.vrAlignmentGuides.visible = Boolean(xGuide || yGuide);
   }
 
   private renderVrToolbar(): void {
@@ -655,8 +700,8 @@ export class StudioSpatialAdapter {
       this.leftWasPinching = pinching;
       if (this.vrPanelDrag) {
         const panel = this.vrPanels.get(this.vrPanelDrag.id);
-        if (pinching && panel) panel.position.copy(local).sub(this.vrPanelDrag.offset);
-        else { if (panel) this.snapVrPanel(panel); this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
+        if (pinching && panel) { panel.position.copy(local).sub(this.vrPanelDrag.offset); this.alignDraggedVrPanel(panel); }
+        else { if (panel) this.snapVrPanel(panel); this.vrPanelDrag = undefined; this.vrAlignmentGuides.visible = false; this.saveVrWorkspaceLayout(); }
         return;
       }
       if (this.vrPanelResize) {
@@ -750,7 +795,7 @@ export class StudioSpatialAdapter {
         const panelId = this.vrPanelDrag?.id ?? this.vrPanelResize?.id;
         const panel = panelId ? this.vrPanels.get(panelId) : undefined;
         if (panel) this.snapVrPanel(panel);
-        this.vrPanelDrag = undefined; this.vrPanelResize = undefined; this.saveVrWorkspaceLayout();
+        this.vrPanelDrag = undefined; this.vrPanelResize = undefined; this.vrAlignmentGuides.visible = false; this.saveVrWorkspaceLayout();
       }
       this.slotPinchStartedAt = 0; this.slotPinchConsumed = false; this.slotHoverIndex = -1; this.leftWasPinching = false;
     }
