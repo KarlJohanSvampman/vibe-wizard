@@ -472,6 +472,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       canAssign: Boolean(asset && track?.instrumentType === 'sampler' && !recorder.isRecording && !anyTransportPlaying()),
       audioReady,
       items: spatialSampleAssets.slice(pageStart, pageStart + 4).map((item, slot) => ({ name: item.name, origin: item.origin, selected: pageStart + slot === spatialSampleIndex })),
+    };
   }, (action, selectedSlot) => {
     if (action === 'previous' || action === 'next') {
       const pageCount = Math.max(1, Math.ceil(spatialSampleAssets.length / 4));
