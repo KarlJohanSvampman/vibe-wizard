@@ -99,13 +99,6 @@ export function alignPanel(
   if (bounds) {
     x = Math.max(bounds.minX + moving.halfWidth, Math.min(bounds.maxX - moving.halfWidth, x));
     y = Math.max(bounds.minY + moving.halfHeight, Math.min(bounds.maxY - moving.halfHeight, y));
-    // A clamped coordinate is no longer guaranteed to sit on the guide.
-    for (let index = guides.length - 1; index >= 0; index -= 1) {
-      const guide = guides[index]!;
-      const actual = guide.axis === 'x' ? x : y;
-      const expected = guide.coordinate + (guide.kind === 'center' ? 0 : 0);
-      if (Math.abs(actual - expected) > threshold) guides.splice(index, 1);
-    }
   }
 
   return { x, y, guides };
