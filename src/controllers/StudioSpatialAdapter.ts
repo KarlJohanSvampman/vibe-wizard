@@ -45,6 +45,8 @@ export class StudioSpatialAdapter {
   private readonly vrPanelButtons: Mesh[] = [];
   private readonly vrPanelHandleButtons: Mesh[] = [];
   private vrPanelDrag?: { id: string; offset: Vector3 };
+  private vrPanelResize?: { id: string; startRadius: number; startScale: number };
+  private readonly vrWorkspaceResetButton: Mesh[] = [];
   private readonly vrTransportButtons: Mesh[] = [];
   private readonly vrMixerButtons: Mesh[] = [];
   private readonly vrInstrumentButtons: Mesh[] = [];
@@ -118,6 +120,8 @@ export class StudioSpatialAdapter {
       const hit = new Mesh(new PlaneGeometry(0.205,0.16),new MeshBasicMaterial({transparent:true,opacity:0.001,side:2,depthWrite:false}));
       hit.position.set(-0.345+index*0.23,-0.015,0.002); hit.userData.vrPanelId=id; toolbar.add(hit); this.vrPanelButtons.push(hit);
     });
+    const resetHit = new Mesh(new PlaneGeometry(0.12, 0.035), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
+    resetHit.position.set(0.39, -0.096, 0.003); toolbar.add(resetHit); this.vrWorkspaceResetButton.push(resetHit);
     this.vrToolbar=toolbar; this.root.add(toolbar);
     const specs=[
       {id:'transport',title:'TRANSPORT',detail:'Playback and recording controls',color:0x263e50},
@@ -215,6 +219,10 @@ export class StudioSpatialAdapter {
       panel.add(handleHit); this.vrPanelHandleButtons.push(handleHit);
       const grip = new Mesh(new BoxGeometry(0.12, 0.008, 0.006), new MeshBasicMaterial({ color: 0x73e6b0 }));
       grip.position.set(0, 0.16, 0.012); panel.add(grip);
+      const resizeHit = new Mesh(new PlaneGeometry(0.075, 0.075), new MeshBasicMaterial({ transparent: true, opacity: 0.001, side: 2, depthWrite: false }));
+      resizeHit.position.set(0.32, -0.13, 0.02); panel.add(resizeHit);
+      const resizeGrip = new Mesh(new BoxGeometry(0.045, 0.045, 0.008), new MeshBasicMaterial({ color: 0x73e6b0 }));
+      resizeGrip.position.set(0.32, -0.13, 0.014); panel.add(resizeGrip);
       panel.position.set((index%2)*0.42-0.21,-0.08-Math.floor(index/2)*0.32,-0.34);
       if(spec.id==='transport'){
         (['play','stop','record'] as const).forEach((action,index)=>{
@@ -231,9 +239,10 @@ export class StudioSpatialAdapter {
 
   private saveVrWorkspaceLayout(): void {
     try {
-      const panels: Record<string, { position: [number, number, number]; visible: boolean }> = {};
+      const panels: Record<string, { position: [number, number, number]; scale: number; visible: boolean }> = {};
       for (const [id, panel] of this.vrPanels) panels[id] = {
         position: [panel.position.x, panel.position.y, panel.position.z],
+        scale: panel.scale.x,
         visible: panel.visible,
       };
       window.localStorage.setItem('vibe-wizard-vr-workspace-layout-v1', JSON.stringify({ panels }));
@@ -246,7 +255,7 @@ export class StudioSpatialAdapter {
     try {
       const raw = window.localStorage.getItem('vibe-wizard-vr-workspace-layout-v1');
       if (!raw) return;
-      const saved = JSON.parse(raw) as { panels?: Record<string, { position?: unknown; visible?: unknown }> };
+      const saved = JSON.parse(raw) as { panels?: Record<string, { position?: unknown; scale?: unknown; visible?: unknown }> };
       for (const [id, value] of Object.entries(saved.panels ?? {})) {
         const panel = this.vrPanels.get(id);
         const position = value?.position;
@@ -255,6 +264,7 @@ export class StudioSpatialAdapter {
         const [x, y, z] = position as number[];
         if (Math.abs(x) > 3 || Math.abs(y) > 3 || Math.abs(z) > 3) continue;
         panel.position.set(x, y, z);
+        if (typeof value.scale === 'number' && Number.isFinite(value.scale) && value.scale >= 0.65 && value.scale <= 1.5) panel.scale.setScalar(value.scale);
         if (typeof value.visible === 'boolean') {
           panel.visible = value.visible;
           this.vrPanelState.set(id, value.visible);
@@ -265,10 +275,33 @@ export class StudioSpatialAdapter {
     }
   }
 
+  private resetVrWorkspaceLayout(): void {
+    this.vrPanels.forEach((panel, id) => {
+      const index = ['transport', 'mixer', 'instrument', 'samples'].indexOf(id);
+      panel.position.set((index % 2) * 0.42 - 0.21, -0.08 - Math.floor(index / 2) * 0.32, -0.34);
+      panel.scale.setScalar(1);
+      const visible = id === 'transport'; panel.visible = visible; this.vrPanelState.set(id, visible);
+    });
+    this.vrPanelDrag = undefined; this.vrPanelResize = undefined;
+    this.renderVrToolbar(); this.saveVrWorkspaceLayout();
+  }
+
+  private snapVrPanel(panel: Group): void {
+    const snap = (value: number) => Math.round(value / 0.05) * 0.05;
+    panel.position.set(
+      Math.max(-2.5, Math.min(2.5, snap(panel.position.x))),
+      Math.max(-2.5, Math.min(2.5, snap(panel.position.y))),
+      Math.max(-2.5, Math.min(2.5, snap(panel.position.z))),
+    );
+    panel.scale.setScalar(Math.max(0.65, Math.min(1.5, Math.round(panel.scale.x / 0.05) * 0.05)));
+  }
+
   private renderVrToolbar(): void {
     const ctx=this.vrToolbarCanvas?.getContext('2d');if(!ctx)return;
     ctx.clearRect(0,0,1024,256);ctx.fillStyle='rgba(10,17,25,0.96)';ctx.fillRect(0,0,1024,256);
     ctx.strokeStyle='#62e6aa';ctx.lineWidth=5;ctx.strokeRect(4,4,1016,248);
+    ctx.fillStyle='#263e50';ctx.fillRect(890,214,116,32);ctx.strokeStyle='#73e6b0';ctx.lineWidth=2;ctx.strokeRect(890,214,116,32);
+    ctx.fillStyle='#f0f7f4';ctx.font='bold 16px sans-serif';ctx.textAlign='center';ctx.fillText('RESET LAYOUT',948,236);
     const labels=[['TRANSPORT','transport'],['MIXER','mixer'],['INSTRUMENT','instrument'],['SAMPLES','samples']] as const;
     labels.forEach(([label,id],index)=>{
       const x=24+index*250;const open=this.vrPanelState.get(id)??false;
@@ -623,8 +656,25 @@ export class StudioSpatialAdapter {
       if (this.vrPanelDrag) {
         const panel = this.vrPanels.get(this.vrPanelDrag.id);
         if (pinching && panel) panel.position.copy(local).sub(this.vrPanelDrag.offset);
-        else { this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
+        else { if (panel) this.snapVrPanel(panel); this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
         return;
+      }
+      if (this.vrPanelResize) {
+        const panel = this.vrPanels.get(this.vrPanelResize.id);
+        if (pinching && panel) {
+          const radius = Math.max(0.08, local.distanceTo(panel.position));
+          panel.scale.setScalar(Math.max(0.65, Math.min(1.5, this.vrPanelResize.startScale * radius / this.vrPanelResize.startRadius)));
+        } else { if (panel) this.snapVrPanel(panel); this.vrPanelResize = undefined; this.saveVrWorkspaceLayout(); }
+        return;
+      }
+      if (pinchStarted) for (const panel of this.vrPanels.values()) {
+        if (!panel.visible) continue;
+        const panelLocal = panel.worldToLocal(point.clone());
+        if (Math.abs(panelLocal.x - 0.32) < 0.055 && Math.abs(panelLocal.y + 0.13) < 0.055 && Math.abs(panelLocal.z) < 0.09) {
+          const radius = Math.max(0.08, local.distanceTo(panel.position));
+          this.vrPanelResize = { id: panel.name.replace('vr-panel-', ''), startRadius: radius, startScale: panel.scale.x };
+          this.slotPinchConsumed = true; return;
+        }
       }
       if (pinchStarted) for (const handle of this.vrPanelHandleButtons) {
         const panel = this.vrPanels.get(String(handle.userData.vrPanelId));
@@ -656,6 +706,9 @@ export class StudioSpatialAdapter {
       }
       if (this.vrToolbar) {
         const toolbarLocal=this.vrToolbar.worldToLocal(point.clone());
+        if (pinchStarted && Math.abs(toolbarLocal.x - 0.39) < 0.06 && Math.abs(toolbarLocal.y + 0.096) < 0.02 && Math.abs(toolbarLocal.z) < 0.09) {
+          this.resetVrWorkspaceLayout(); this.slotPinchConsumed = true; return;
+        }
         const buttonIndex=Math.floor((toolbarLocal.x+0.46)/0.23);
         if(pinchStarted&&Math.abs(toolbarLocal.y+0.015)<0.085&&Math.abs(toolbarLocal.x)<0.46&&buttonIndex>=0&&buttonIndex<4){this.toggleVrPanel((['transport','mixer','instrument','samples'] as const)[buttonIndex]!);this.slotPinchConsumed=true;return;}
       }
@@ -693,7 +746,12 @@ export class StudioSpatialAdapter {
         if (hover >= 0) this.slotGroups[hover]!.userData.dwellConfirmed = false;
       }
     } else {
-      if (this.vrPanelDrag) { this.vrPanelDrag = undefined; this.saveVrWorkspaceLayout(); }
+      if (this.vrPanelDrag || this.vrPanelResize) {
+        const panelId = this.vrPanelDrag?.id ?? this.vrPanelResize?.id;
+        const panel = panelId ? this.vrPanels.get(panelId) : undefined;
+        if (panel) this.snapVrPanel(panel);
+        this.vrPanelDrag = undefined; this.vrPanelResize = undefined; this.saveVrWorkspaceLayout();
+      }
       this.slotPinchStartedAt = 0; this.slotPinchConsumed = false; this.slotHoverIndex = -1; this.leftWasPinching = false;
     }
 
