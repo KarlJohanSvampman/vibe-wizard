@@ -911,6 +911,20 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const libraryStatus = libraryManager.querySelector<HTMLParagraphElement>('.instrument-library-status')!;
     let libraryEntries: Awaited<ReturnType<typeof instrumentLibrary.list>> = [];
     let libraryPreview: AudioBufferSourceNode | undefined;
+    const playLibrarySample = async (entry: Awaited<ReturnType<typeof instrumentLibrary.list>>[number], zone: typeof entry.instrument.zones[number], label: string) => {
+      try {
+        libraryPreview?.stop(); libraryPreview?.disconnect(); libraryPreview = undefined;
+        if (!audioReady) throw new Error('Enable audio before previewing instruments.');
+        const asset = await sampleAssets.load(zone.assetId);
+        if (!asset) throw new Error('A sample used by this instrument is missing.');
+        const context = audioRuntime.requireContext();
+        const buffer = await context.decodeAudioData(asset.data.slice(0));
+        const source = context.createBufferSource(); source.buffer = buffer; source.connect(masterBus.inputNode);
+        source.start(); libraryPreview = source;
+        source.onended = () => { if (libraryPreview === source) libraryPreview = undefined; };
+        libraryStatus.textContent = 'Previewing ' + entry.instrument.name + ' · ' + label + '.';
+      } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not preview sample.'; }
+    };
     const refreshInstrumentLibrary = async () => {
       try {
         libraryEntries = await instrumentLibrary.list(libraryFamily.value as Parameters<typeof instrumentLibrary.list>[0] || undefined);
@@ -929,25 +943,24 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           const title = document.createElement('strong'); title.textContent = entry.instrument.name;
           const detail = document.createElement('small');
           detail.textContent = entry.instrument.family + ' · ' + entry.instrument.zones.length + ' samples · ' + entry.tags.join(', ');
-          const prompt = document.createElement('p'); prompt.textContent = entry.instrument.prompt;
+          const prompt = document.createElement('p'); prompt.className = 'instrument-library-prompt'; prompt.textContent = entry.instrument.prompt;
           info.append(title, detail, prompt);
+          const sampleDetails = document.createElement('details'); sampleDetails.className = 'instrument-library-details';
+          const sampleSummary = document.createElement('summary'); sampleSummary.textContent = 'Instrument details · ' + entry.instrument.noteMin + '–' + entry.instrument.noteMax + ' MIDI · ' + entry.instrument.velocityLayers + ' velocity layer(s)';
+          const sampleList = document.createElement('div'); sampleList.className = 'instrument-library-samples';
+          for (const [index, zone] of entry.instrument.zones.entries()) {
+            const sampleRow = document.createElement('div'); sampleRow.className = 'instrument-library-sample';
+            const sampleLabel = document.createElement('span');
+            sampleLabel.textContent = 'Sample ' + (index + 1) + ' · MIDI ' + zone.rootNote + ' · ' + zone.articulation + ' · notes ' + zone.lowNote + '–' + zone.highNote + ' · velocity ' + zone.lowVelocity + '–' + zone.highVelocity;
+            const audition = document.createElement('button'); audition.type = 'button'; audition.className = 'transport-button'; audition.textContent = '▶';
+            audition.setAttribute('aria-label', 'Audition sample ' + (index + 1));
+            audition.addEventListener('click', () => { void playLibrarySample(entry, zone, 'sample ' + (index + 1)); });
+            sampleRow.append(sampleLabel, audition); sampleList.append(sampleRow);
+          }
+          sampleDetails.append(sampleSummary, sampleList); info.append(sampleDetails);
           const actions = document.createElement('div'); actions.className = 'instrument-library-actions';
           const preview = document.createElement('button'); preview.type = 'button'; preview.className = 'transport-button'; preview.textContent = '▶ Preview';
-          preview.addEventListener('click', () => { void (async () => {
-            try {
-              libraryPreview?.stop(); libraryPreview?.disconnect(); libraryPreview = undefined;
-              if (!audioReady) throw new Error('Enable audio before previewing instruments.');
-              const zone = entry.instrument.zones[0];
-              const asset = await sampleAssets.load(zone.assetId);
-              if (!asset) throw new Error('A sample used by this instrument is missing.');
-              const context = audioRuntime.requireContext();
-              const buffer = await context.decodeAudioData(asset.data.slice(0));
-              const source = context.createBufferSource(); source.buffer = buffer; source.connect(masterBus.inputNode);
-              source.start(); libraryPreview = source;
-              source.onended = () => { if (libraryPreview === source) libraryPreview = undefined; };
-              libraryStatus.textContent = 'Previewing ' + entry.instrument.name + ' · first mapped sample.';
-            } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not preview instrument.'; }
-          })(); });
+          preview.addEventListener('click', () => { void playLibrarySample(entry, entry.instrument.zones[0], 'first mapped sample'); });
           const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'transport-button'; rename.textContent = 'Rename';
           rename.addEventListener('click', () => {
             const name = window.prompt('New instrument name', entry.instrument.name);
@@ -1012,7 +1025,23 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               libraryStatus.textContent = error instanceof Error ? error.message : 'Could not assign saved instrument.';
             }
           })(); });
-          actions.append(assign, preview, rename, remove); card.append(info, actions); libraryList.append(card);
+          const editTags = document.createElement('button'); editTags.type = 'button'; editTags.className = 'transport-button'; editTags.textContent = 'Edit tags';
+          editTags.addEventListener('click', () => {
+            const value = window.prompt('Comma-separated tags', entry.tags.join(', '));
+            if (value === null) return;
+            void instrumentLibrary.save(entry.instrument, value.split(',')).then(() => refreshInstrumentLibrary())
+              .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not update tags.'; });
+          });
+          const duplicate = document.createElement('button'); duplicate.type = 'button'; duplicate.className = 'transport-button'; duplicate.textContent = 'Duplicate';
+          duplicate.addEventListener('click', () => { void (async () => {
+            try {
+              const copy = { ...entry.instrument, id: crypto.randomUUID(), name: entry.instrument.name + ' Copy', createdAt: new Date().toISOString() };
+              await instrumentLibrary.save(copy, entry.tags);
+              libraryStatus.textContent = 'Created a reusable copy of ' + entry.instrument.name + '.';
+              await refreshInstrumentLibrary();
+            } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not duplicate instrument.'; }
+          })(); });
+          actions.append(assign, preview, editTags, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
         }
         libraryStatus.textContent = filtered.length + ' saved instrument' + (filtered.length === 1 ? '' : 's') + (query ? ' matching your search.' : '.');
       } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not load instrument library.'; }
