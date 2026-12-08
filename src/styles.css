@@ -1465,3 +1465,47 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   .instrument-library-actions { justify-content: flex-start; }
   .instrument-library-info p { max-width: 100%; white-space: normal; }
 }
+
+
+/* Instrument library sound-browser cards */
+.instrument-library-details {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border: 1px solid rgba(190,171,226,.12);
+  border-radius: 8px;
+  background: rgba(7,7,13,.24);
+}
+.instrument-library-details summary {
+  color: #bca9dc;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.instrument-library-samples { display: grid; gap: 6px; margin-top: 9px; }
+.instrument-library-sample {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255,255,255,.05);
+}
+.instrument-library-sample span {
+  min-width: 0;
+  color: #aaa2b8;
+  font-size: 9px;
+  line-height: 1.4;
+}
+.instrument-library-sample .transport-button {
+  flex: 0 0 36px;
+  min-width: 36px;
+  padding: 6px;
+}
+.instrument-library-prompt {
+  overflow-wrap: anywhere;
+}
+.instrument-library-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.instrument-library-actions .transport-button { min-width: 0; }
+@media (max-width: 560px) {
+  .instrument-library-actions .transport-button { flex: 1 1 28%; }
+}
