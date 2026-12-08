@@ -1804,6 +1804,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             void (async () => {
               try {
                 const kitId = 'drum-kit-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36));
+                const existing = await instrumentLibrary.findExact('drum-pad', stylePrompt);
+                if (existing) { status.textContent = 'An exact prompt match is already saved as “' + existing.instrument.name + '”. Choose it from Load saved drum kit instead of generating it again.'; return; }
                 const generated = await generateDrumKit(
                   new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: kitId, kitName: selectedTrack.name + ' Kit', stylePrompt, pads: DEFAULT_DRUM_PADS, concurrency: 2 },
@@ -1874,6 +1876,8 @@ builder.append(builderTitle, promptLabel, generate, libraryRow, status);
             const controller = new AbortController(); generationAbortController = controller; generate.disabled = true;
             void (async () => {
               try {
+                const existing = await instrumentLibrary.findExact('keyboard', prompt.value.trim());
+                if (existing) { status.textContent = 'An exact prompt match is already saved as “' + existing.instrument.name + '”. Choose it from Load saved keyboard instead of generating it again.'; return; }
                 const generated = await generateKeyboardInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
@@ -1941,6 +1945,8 @@ builder.append(heading, nameInput, prompt, generate, libraryRow, status); instru
             const controller = new AbortController(); generationAbortController = controller; generate.disabled = true;
             void (async () => {
               try {
+                const existing = await instrumentLibrary.findExact('fretted', prompt.value.trim());
+                if (existing) { status.textContent = 'An exact prompt match is already saved as “' + existing.instrument.name + '”. Choose it from Load saved guitar instead of generating it again.'; return; }
                 const generated = await generateFrettedInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'fretted-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
