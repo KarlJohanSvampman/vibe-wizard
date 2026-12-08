@@ -1,6 +1,14 @@
 import type { MusicalEvent } from '../../audio/events.js';
 
-export interface GuitarChord { readonly id: string; readonly name: string; readonly midiNotes: readonly number[]; }
+export type GuitarStringNote = number | null;
+export interface GuitarChord {
+  readonly id: string;
+  readonly name: string;
+  /** Six MIDI pitches, low E to high E. null means that string is muted. */
+  readonly stringNotes: readonly [GuitarStringNote, GuitarStringNote, GuitarStringNote, GuitarStringNote, GuitarStringNote, GuitarStringNote];
+  /** Flattened playable pitches, retained for consumers that display chord tones. */
+  readonly midiNotes: readonly number[];
+}
 export interface GuitarControllerOptions {
   readonly sourceId: string;
   readonly emit: (event: MusicalEvent) => void;
@@ -16,18 +24,40 @@ export interface StrumResult {
   readonly stringPitches: readonly number[];
 }
 
-/** Chord selector plus six independently pluckable strings and directional strumming. */
+const chord = (id: string, name: string, notes: GuitarChord['stringNotes']): GuitarChord => ({
+  id, name, stringNotes: notes, midiNotes: notes.filter((note): note is number => note !== null),
+});
+
+/** Chord voicings are explicit per-string arrangements; null strings are never sounded. */
+export const GUITAR_CHORD_LIBRARY: readonly GuitarChord[] = [
+  chord('open', 'Open tuning', [40, 45, 50, 55, 59, 64]),
+  chord('c', 'C major', [null, 48, 52, 55, 60, 64]),
+  chord('g', 'G major', [43, 47, 50, 55, 59, 67]),
+  chord('d', 'D major', [null, null, 50, 57, 62, 66]),
+  chord('a', 'A major', [null, 45, 52, 57, 61, 64]),
+  chord('e', 'E major', [40, 47, 52, 56, 59, 64]),
+  chord('am', 'A minor', [null, 45, 52, 57, 60, 64]),
+  chord('em', 'E minor', [40, 47, 52, 55, 59, 64]),
+  chord('dm', 'D minor', [null, null, 50, 57, 62, 65]),
+  chord('f', 'F major', [41, 48, 53, 57, 60, 65]),
+  chord('fmaj7', 'F major 7', [41, 48, 52, 57, 60, 64]),
+  chord('cmaj7', 'C major 7', [null, 48, 52, 55, 59, 64]),
+  chord('g7', 'G7', [43, 47, 50, 53, 59, 65]),
+  chord('d7', 'D7', [null, null, 50, 54, 60, 62]),
+  chord('a7', 'A7', [null, 45, 52, 55, 61, 64]),
+  chord('am7', 'A minor 7', [null, 45, 52, 55, 60, 64]),
+  chord('e7', 'E7', [40, 47, 50, 56, 59, 64]),
+  chord('dsus2', 'D sus2', [null, null, 50, 57, 57, 62]),
+  chord('dsus4', 'D sus4', [null, null, 50, 57, 62, 67]),
+  chord('cadd9', 'C add9', [null, 48, 52, 55, 62, 64]),
+  chord('a5', 'A5 power', [45, 52, 57, null, null, null]),
+  chord('e5', 'E5 power', [40, 47, 52, null, null, null]),
+];
+
 export class GuitarController {
-  readonly chordLibrary: readonly GuitarChord[] = [
-    { id: 'open', name: 'Open', midiNotes: [40, 47, 52, 57, 62, 67] },
-    { id: 'c', name: 'C', midiNotes: [48, 55, 60, 64, 67] },
-    { id: 'g', name: 'G', midiNotes: [43, 50, 55, 59, 62, 67] },
-    { id: 'd', name: 'D', midiNotes: [38, 45, 50, 54, 57, 62] },
-    { id: 'a', name: 'A', midiNotes: [45, 52, 57, 61, 64] },
-    { id: 'e', name: 'E', midiNotes: [40, 47, 52, 56, 59, 64] },
-  ];
-  /** Six independently assignable performance buttons; the library remains intact. */
-  readonly chords: GuitarChord[] = [...this.chordLibrary];
+  readonly chordLibrary = GUITAR_CHORD_LIBRARY;
+  /** Six independently assignable Guitar-Hero-style fret buttons. */
+  readonly chords: GuitarChord[] = [GUITAR_CHORD_LIBRARY[0]!, GUITAR_CHORD_LIBRARY[1]!, GUITAR_CHORD_LIBRARY[2]!, GUITAR_CHORD_LIBRARY[3]!, GUITAR_CHORD_LIBRARY[4]!, GUITAR_CHORD_LIBRARY[5]!];
   private selectedChordId = 'open';
   private activeNotes = new Set<string>();
   private swipeStart?: { x: number; y: number; time: number };
@@ -38,13 +68,22 @@ export class GuitarController {
   private readonly now: () => number;
 
   constructor(private readonly options: GuitarControllerOptions) { this.now = options.now ?? (() => performance.now() / 1000); }
-  get selectedChord(): GuitarChord { return this.chords.find(chord => chord.id === this.selectedChordId)!; }
-  selectChord(id: string): void { if (!this.chordLibrary.some(chord => chord.id === id)) throw new Error('Unknown guitar chord: ' + id); this.selectedChordId = id; }
+  get selectedChord(): GuitarChord { return this.chords.find(item => item.id === this.selectedChordId) ?? this.chordLibrary[0]!; }
+  selectChord(id: string): void {
+    const assigned = this.chords.find(item => item.id === id);
+    if (!assigned) throw new Error('Chord is not assigned to a performance fret: ' + id);
+    this.selectedChordId = id;
+  }
   assignChord(buttonIndex: number, chordId: string): void {
     if (!Number.isInteger(buttonIndex) || buttonIndex < 0 || buttonIndex > 5) throw new Error('Guitar chord button must be between 0 and 5.');
-    const chord = this.chordLibrary.find(item => item.id === chordId);
-    if (!chord) throw new Error('Unknown guitar chord: ' + chordId);
-    this.chords[buttonIndex] = chord;
+    const item = this.chordLibrary.find(entry => entry.id === chordId);
+    if (!item) throw new Error('Unknown guitar chord: ' + chordId);
+    this.chords[buttonIndex] = item;
+  }
+  /** Hold/release one of the six Guitar-Hero-style fret buttons. */
+  holdFret(buttonIndex: number): void {
+    if (!Number.isInteger(buttonIndex) || buttonIndex < 0 || buttonIndex > 5) throw new Error('Guitar fret button must be between 0 and 5.');
+    this.selectChord(this.chords[buttonIndex]!.id);
   }
   beginStrum(x: number, y: number, time = this.now()): void { this.swipeStart = { x, y, time }; }
   endStrum(x: number, y: number, time = this.now()): StrumResult | undefined {
@@ -54,17 +93,14 @@ export class GuitarController {
     if (distance < (this.options.minimumSwipeDistance ?? 0.08) || elapsed * 1000 > (this.options.maximumSwipeMs ?? 700)) return;
     const intensity = Math.min(1, distance / 0.55);
     const velocity = Math.min(1, Math.max(0.12, intensity * (0.22 / elapsed)));
-    const chord = this.selectedChord;
     const direction = dy >= 0 ? 'down' : 'up';
-    this.strum(chord, velocity, time, direction);
-    return { direction, intensity, velocity, chord, stringPitches: chord.midiNotes };
+    const active = this.strum(this.selectedChord, velocity, time, direction);
+    return { direction, intensity, velocity, chord: this.selectedChord, stringPitches: active };
   }
-
-  /** Enable/disable palm muting. Muted notes receive a short gate; velocity is unchanged. */
   setPalmMuted(muted: boolean): void { this.palmMuted = muted; }
   get isPalmMuted(): boolean { return this.palmMuted; }
 
-  /** Set a fretted position for one string; fret 0 is open, 1–24 are playable. */
+  /** Legacy physical-fret mapping, used by the desktop fretboard editor. */
   setFret(stringIndex: number, fret: number): void {
     if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) throw new Error('Guitar string must be between 0 and 5.');
     if (!Number.isInteger(fret) || fret < 0 || fret > 24) throw new Error('Guitar fret must be between 0 and 24.');
@@ -79,40 +115,37 @@ export class GuitarController {
     if (!Number.isInteger(fret) || fret < 0 || fret > 24) throw new Error('Guitar fret must be between 0 and 24.');
     return this.openStringTuning[stringIndex]! + fret;
   }
-  /** Pluck a string using its currently fretted position (0 = low E). */
+  /** Pluck only the selected chord's note on this string; muted strings stay silent. */
   pluckString(stringIndex: number, intensity = 0.7, timestamp = this.now()): number | undefined {
     if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) return undefined;
-    const pitch = this.noteAt(stringIndex);
+    const pitch = this.selectedChord.stringNotes[stringIndex] ?? undefined;
+    if (pitch === undefined) return undefined;
     this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.085 : 0.34);
     return pitch;
   }
   pluckFret(stringIndex: number, fret: number, intensity = 0.7, timestamp = this.now()): number {
     this.setFret(stringIndex, fret);
-    return this.pluckString(stringIndex, intensity, timestamp)!;
+    const pitch = this.noteAt(stringIndex, fret);
+    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.085 : 0.34);
+    return pitch;
   }
-
-  /** Down-strums play low-to-high; up-strums play high-to-low with a velocity contour. */
-  strum(chord = this.selectedChord, intensity = 0.75, timestamp = this.now(), direction: 'down' | 'up' = 'down'): void {
+  /** Strum across the strings, emitting only chord-voiced, non-muted strings. */
+  strum(chordToPlay = this.selectedChord, intensity = 0.75, timestamp = this.now(), direction: 'down' | 'up' = 'down'): number[] {
     const safe = Math.min(1, Math.max(0, intensity));
-    const pitches = direction === 'down' ? [...chord.midiNotes] : [...chord.midiNotes].reverse();
+    const indexes = direction === 'down' ? [0, 1, 2, 3, 4, 5] : [5, 4, 3, 2, 1, 0];
+    const active = indexes.map(index => ({ index, pitch: chordToPlay.stringNotes[index] })).filter((item): item is { index: number; pitch: number } => item.pitch !== null);
     const spread = 0.009 + (1 - safe) * 0.018;
-    pitches.forEach((pitch, index) => {
-      const contour = direction === 'down' ? 1 - index * 0.055 : 1 - index * 0.055;
-      const velocity = Math.max(0.04, Math.min(1, safe * contour));
-      this.emitPluck(pitch, velocity, timestamp + index * spread, this.palmMuted ? 0.075 : 0.24 + safe * 0.12);
-    });
+    active.forEach((item, index) => this.emitPluck(item.pitch, Math.max(0.04, safe * (1 - index * 0.055)), timestamp + index * spread, this.palmMuted ? 0.075 : 0.24 + safe * 0.12));
+    return active.map(item => item.pitch);
   }
-
   stopAll(timestamp = this.now()): void {
     for (const noteId of this.activeNotes) this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId, timestamp });
     this.activeNotes.clear();
   }
-
   private emitPluck(pitch: number, velocity: number, timestamp: number, duration: number): void {
     const noteId = 'guitar-string-' + (++this.noteSequence);
     this.activeNotes.add(noteId);
     this.options.emit({ kind: 'note-on', sourceId: this.options.sourceId, noteId, pitch, velocity, timestamp });
-    // Emit note-off with its intended musical timestamp; the audio event consumer schedules it.
     this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId, timestamp: timestamp + duration });
     this.activeNotes.delete(noteId);
   }
