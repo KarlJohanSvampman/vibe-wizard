@@ -1838,7 +1838,23 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               }
             })();
           });
-          builder.append(builderTitle, promptLabel, generate, status);
+                    const libraryRow = document.createElement('div'); libraryRow.className = 'instrument-library-picker';
+          const librarySelect = document.createElement('select'); librarySelect.setAttribute('aria-label', 'Saved drum kits');
+          const libraryPlaceholder = document.createElement('option'); libraryPlaceholder.value = ''; libraryPlaceholder.textContent = 'Load saved drum kit…'; librarySelect.append(libraryPlaceholder);
+          const libraryLoad = document.createElement('button'); libraryLoad.type = 'button'; libraryLoad.className = 'transport-button'; libraryLoad.textContent = 'Load'; libraryLoad.disabled = true;
+          void instrumentLibrary.list('drum-pad').then(entries => { for (const entry of entries) { const option = document.createElement('option'); option.value = entry.instrument.id; option.textContent = entry.instrument.name; librarySelect.append(option); } libraryLoad.disabled = entries.length === 0; }).catch(error => { status.textContent = error instanceof Error ? error.message : 'Could not read instrument library.'; });
+          librarySelect.addEventListener('change', () => { libraryLoad.disabled = !librarySelect.value; });
+          libraryLoad.addEventListener('click', () => { void (async () => { try {
+            const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved drum kit was not found.');
+            const drumKitAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { drumKitAssetIds }); projectHistory.commit(beforeEdit, project);
+            const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Drum track disappeared.');
+            const resources = ensureTrackRuntime(track, false);
+            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { pitch: zone.rootNote, data: asset.data }; })); await resources.instrument.loadDrumKitSamples(mapped); }
+            await persistProject(); status.textContent = 'Loaded saved drum kit: ' + entry.instrument.name; updateProjectUi();
+          } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved drum kit.'; } })(); });
+          libraryRow.append(librarySelect, libraryLoad);
+builder.append(builderTitle, promptLabel, generate, libraryRow, status);
           instrumentEditor.append(builder);
         }
         if (selectedTrack.instrumentType === 'piano') {
@@ -1874,7 +1890,39 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               finally { generationAbortController = undefined; generate.disabled = false; updateProjectUi(); }
             })();
           });
-          builder.append(heading, nameInput, prompt, generate, status); instrumentEditor.append(builder);
+                    const libraryRow = document.createElement('div'); libraryRow.className = 'instrument-library-picker';
+          const librarySelect = document.createElement('select'); librarySelect.setAttribute('aria-label', 'Saved keyboard instruments');
+          const libraryPlaceholder = document.createElement('option'); libraryPlaceholder.value = ''; libraryPlaceholder.textContent = 'Load saved keyboard…'; librarySelect.append(libraryPlaceholder);
+          const libraryLoad = document.createElement('button'); libraryLoad.type = 'button'; libraryLoad.className = 'transport-button'; libraryLoad.textContent = 'Load'; libraryLoad.disabled = true;
+          void instrumentLibrary.list('keyboard').then(entries => { for (const entry of entries) { const option = document.createElement('option'); option.value = entry.instrument.id; option.textContent = entry.instrument.name; librarySelect.append(option); } libraryLoad.disabled = entries.length === 0; }).catch(error => { status.textContent = error instanceof Error ? error.message : 'Could not read instrument library.'; });
+          librarySelect.addEventListener('change', () => { libraryLoad.disabled = !librarySelect.value; });
+          libraryLoad.addEventListener('click', () => { void (async () => { try {
+            const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved keyboard instrument was not found.');
+            const keyboardSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+            const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared.');
+            const resources = ensureTrackRuntime(track, false);
+            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, data: asset.data }; })); await resources.instrument.loadKeyboardSamples(mapped); }
+            await persistProject(); status.textContent = 'Loaded saved keyboard: ' + entry.instrument.name; updateProjectUi();
+          } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved keyboard.'; } })(); });
+          libraryRow.append(librarySelect, libraryLoad);
+          const libraryRow = document.createElement('div'); libraryRow.className = 'instrument-library-picker';
+          const librarySelect = document.createElement('select'); librarySelect.setAttribute('aria-label', 'Saved guitars');
+          const libraryPlaceholder = document.createElement('option'); libraryPlaceholder.value = ''; libraryPlaceholder.textContent = 'Load saved guitar…'; librarySelect.append(libraryPlaceholder);
+          const libraryLoad = document.createElement('button'); libraryLoad.type = 'button'; libraryLoad.className = 'transport-button'; libraryLoad.textContent = 'Load'; libraryLoad.disabled = true;
+          void instrumentLibrary.list('fretted').then(entries => { for (const entry of entries) { const option = document.createElement('option'); option.value = entry.instrument.id; option.textContent = entry.instrument.name; librarySelect.append(option); } libraryLoad.disabled = entries.length === 0; }).catch(error => { status.textContent = error instanceof Error ? error.message : 'Could not read instrument library.'; });
+          librarySelect.addEventListener('change', () => { libraryLoad.disabled = !librarySelect.value; });
+          libraryLoad.addEventListener('click', () => { void (async () => { try {
+            const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved guitar was not found.');
+            const frettedSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+            const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Guitar track disappeared.');
+            const resources = ensureTrackRuntime(track, false);
+            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, data: asset.data }; })); await resources.instrument.loadFrettedSamples(mapped); }
+            await persistProject(); status.textContent = 'Loaded saved guitar: ' + entry.instrument.name; updateProjectUi();
+          } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved guitar.'; } })(); });
+          libraryRow.append(librarySelect, libraryLoad);
+builder.append(heading, nameInput, prompt, generate, libraryRow, status); instrumentEditor.append(builder);
         }
         {
           const builder = document.createElement('section'); builder.className = 'drum-kit-builder keyboard-instrument-builder';
@@ -1909,7 +1957,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               finally { generationAbortController = undefined; generate.disabled = false; updateProjectUi(); }
             })();
           });
-          builder.append(heading, nameInput, prompt, generate, status); instrumentEditor.append(builder);
+          builder.append(heading, nameInput, prompt, generate, libraryRow, status); instrumentEditor.append(builder);
         }
       } else {
         const title = document.createElement('h3'); title.textContent = 'Sampler instrument';
