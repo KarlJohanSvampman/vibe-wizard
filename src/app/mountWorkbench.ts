@@ -887,6 +887,89 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     instrumentEditor.id = 'instrument-editor';
     instrumentEditor.className = 'instrument-editor';
     instrumentPane.prepend(instrumentEditor);
+
+    // Persistent library manager: browse and maintain instruments independently of the current project.
+    const libraryManager = document.createElement('section');
+    libraryManager.className = 'instrument-library-manager';
+    libraryManager.innerHTML = `
+      <div class="section-heading"><div><p class="eyebrow">PERSONAL SOUND LIBRARY</p><h3>Saved instruments</h3></div><span class="module-chip">LOCAL · REUSABLE</span></div>
+      <p class="controller-status">Generated instruments and their sample mappings live here, independently of projects.</p>
+      <div class="instrument-library-toolbar">
+        <input class="instrument-library-search" type="search" aria-label="Search saved instruments" placeholder="Search name, prompt or tag…">
+        <select class="instrument-library-family" aria-label="Filter by instrument family">
+          <option value="">All families</option><option value="keyboard">Keyboard</option><option value="drum-pad">Drum kits</option><option value="fretted">Fretted</option><option value="wind">Wind</option><option value="bowed-string">Bowed strings</option>
+        </select>
+        <button class="transport-button instrument-library-refresh" type="button">Refresh</button>
+      </div>
+      <div class="instrument-library-list" role="list" aria-label="Saved instruments"></div>
+      <p class="instrument-library-status" role="status" aria-live="polite">Loading saved instruments…</p>
+    `;
+    instrumentPane.append(libraryManager);
+    const librarySearch = libraryManager.querySelector<HTMLInputElement>('.instrument-library-search')!;
+    const libraryFamily = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-family')!;
+    const libraryList = libraryManager.querySelector<HTMLDivElement>('.instrument-library-list')!;
+    const libraryStatus = libraryManager.querySelector<HTMLParagraphElement>('.instrument-library-status')!;
+    let libraryEntries: Awaited<ReturnType<typeof instrumentLibrary.list>> = [];
+    let libraryPreview: AudioBufferSourceNode | undefined;
+    const refreshInstrumentLibrary = async () => {
+      try {
+        libraryEntries = await instrumentLibrary.list(libraryFamily.value as Parameters<typeof instrumentLibrary.list>[0] || undefined);
+        const query = librarySearch.value.trim().toLocaleLowerCase();
+        const filtered = libraryEntries.filter(entry => !query ||
+          entry.instrument.name.toLocaleLowerCase().includes(query) ||
+          entry.instrument.prompt.toLocaleLowerCase().includes(query) ||
+          entry.tags.some(tag => tag.toLocaleLowerCase().includes(query)));
+        libraryList.replaceChildren();
+        for (const entry of filtered) {
+          const card = document.createElement('article');
+          card.className = 'instrument-library-card';
+          card.setAttribute('role', 'listitem');
+          const info = document.createElement('div');
+          info.className = 'instrument-library-info';
+          const title = document.createElement('strong'); title.textContent = entry.instrument.name;
+          const detail = document.createElement('small');
+          detail.textContent = entry.instrument.family + ' · ' + entry.instrument.zones.length + ' samples · ' + entry.tags.join(', ');
+          const prompt = document.createElement('p'); prompt.textContent = entry.instrument.prompt;
+          info.append(title, detail, prompt);
+          const actions = document.createElement('div'); actions.className = 'instrument-library-actions';
+          const preview = document.createElement('button'); preview.type = 'button'; preview.className = 'transport-button'; preview.textContent = '▶ Preview';
+          preview.addEventListener('click', () => { void (async () => {
+            try {
+              libraryPreview?.stop(); libraryPreview?.disconnect(); libraryPreview = undefined;
+              if (!audioReady) throw new Error('Enable audio before previewing instruments.');
+              const zone = entry.instrument.zones[0];
+              const asset = await sampleAssets.load(zone.assetId);
+              if (!asset) throw new Error('A sample used by this instrument is missing.');
+              const context = audioRuntime.requireContext();
+              const buffer = await context.decodeAudioData(asset.data.slice(0));
+              const source = context.createBufferSource(); source.buffer = buffer; source.connect(masterBus.inputNode);
+              source.start(); libraryPreview = source;
+              source.onended = () => { if (libraryPreview === source) libraryPreview = undefined; };
+              libraryStatus.textContent = 'Previewing ' + entry.instrument.name + ' · first mapped sample.';
+            } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not preview instrument.'; }
+          })(); });
+          const rename = document.createElement('button'); rename.type = 'button'; rename.className = 'transport-button'; rename.textContent = 'Rename';
+          rename.addEventListener('click', () => {
+            const name = window.prompt('New instrument name', entry.instrument.name);
+            if (name === null) return;
+            void instrumentLibrary.rename(entry.instrument.id, name).then(() => refreshInstrumentLibrary())
+              .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not rename instrument.'; });
+          });
+          const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'transport-button danger-button'; remove.textContent = 'Delete';
+          remove.addEventListener('click', () => {
+            if (!window.confirm('Delete "' + entry.instrument.name + '" from the instrument library? Its audio samples will be kept.')) return;
+            void instrumentLibrary.delete(entry.instrument.id).then(() => refreshInstrumentLibrary())
+              .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not delete instrument.'; });
+          });
+          actions.append(preview, rename, remove); card.append(info, actions); libraryList.append(card);
+        }
+        libraryStatus.textContent = filtered.length + ' saved instrument' + (filtered.length === 1 ? '' : 's') + (query ? ' matching your search.' : '.');
+      } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not load instrument library.'; }
+    };
+    librarySearch.addEventListener('input', () => { void refreshInstrumentLibrary(); });
+    libraryFamily.addEventListener('change', () => { void refreshInstrumentLibrary(); });
+    libraryManager.querySelector('.instrument-library-refresh')!.addEventListener('click', () => { void refreshInstrumentLibrary(); });
+    void refreshInstrumentLibrary();
     take<HTMLElement>('#sampler-editor', instrumentPane);
     take<HTMLElement>('.track-mixer-controls', mixerPane);
     take<HTMLElement>('.track-effects-panel', mixerPane);
