@@ -146,10 +146,66 @@ export class IndexedDbInstrumentLibrary implements InstrumentLibraryStore {
   }
 }
 
+
+export class MemoryInstrumentLibrary implements InstrumentLibraryStore {
+  private readonly entries = new Map<string, SavedInstrument>();
+
+  constructor(private readonly assets: AudioAssetStore) {}
+
+  async save(instrument: InstrumentPackage, tags: readonly string[] = []): Promise<SavedInstrument> {
+    const errors = validateInstrumentPackage(instrument);
+    if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
+    for (const zone of instrument.zones) {
+      if (!await this.assets.load(zone.assetId)) throw new Error('Cannot save instrument; missing audio asset: ' + zone.assetId);
+    }
+    const previous = this.entries.get(instrument.id);
+    const now = new Date().toISOString();
+    const entry: SavedInstrument = {
+      librarySchemaVersion: 1,
+      instrument: { ...instrument, zones: instrument.zones.map(zone => ({ ...zone })) },
+      savedAt: previous?.savedAt ?? now,
+      updatedAt: now,
+      tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))],
+    };
+    this.entries.set(instrument.id, cloneEntry(entry));
+    return cloneEntry(entry);
+  }
+
+  async load(id: string): Promise<SavedInstrument | undefined> {
+    const entry = this.entries.get(id);
+    return entry ? cloneEntry(entry) : undefined;
+  }
+
+  async list(family?: InstrumentPackage['family']): Promise<SavedInstrument[]> {
+    return [...this.entries.values()]
+      .filter(entry => !family || entry.instrument.family === family)
+      .map(cloneEntry)
+      .sort((a, b) => a.instrument.name.localeCompare(b.instrument.name));
+  }
+
+  async findExact(family: InstrumentPackage['family'], prompt: string): Promise<SavedInstrument | undefined> {
+    const normalized = prompt.trim().toLocaleLowerCase();
+    return (await this.list(family)).find(entry => entry.instrument.prompt.trim().toLocaleLowerCase() === normalized);
+  }
+
+  async rename(id: string, name: string): Promise<SavedInstrument> {
+    const entry = await this.load(id);
+    const normalized = name.trim();
+    if (!entry) throw new Error('Instrument not found in library: ' + id);
+    if (!normalized || normalized.length > 120) throw new Error('Instrument name must contain 1–120 characters.');
+    return this.save({ ...entry.instrument, name: normalized }, entry.tags);
+  }
+
+  async delete(id: string): Promise<void> {
+    this.entries.delete(id);
+  }
+}
+
 export function createInstrumentLibrary(
   assets: AudioAssetStore,
   factory: IDBFactory | undefined = globalThis.indexedDB,
 ): InstrumentLibraryStore {
-  if (!factory) throw new Error('Persistent instrument libraries require IndexedDB support.');
-  return new IndexedDbInstrumentLibrary(assets, factory);
+  return factory
+    ? new IndexedDbInstrumentLibrary(assets, factory)
+    : new MemoryInstrumentLibrary(assets);
 }
