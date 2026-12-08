@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { MemoryAudioAssetStore } from './AudioAssetStore.js';
+import { MemoryInstrumentLibrary } from './InstrumentLibrary.js';
+import type { InstrumentPackage } from './InstrumentPackage.js';
+
+function packageFixture(): InstrumentPackage {
+  return {
+    schemaVersion: 1,
+    id: 'guitar-clean-01',
+    name: 'Clean electric guitar',
+    prompt: 'Clean single-coil electric guitar, warm studio tone',
+    family: 'fretted',
+    controller: 'guitar-fretboard',
+    noteMin: 40,
+    noteMax: 64,
+    velocityLayers: 1,
+    createdAt: new Date(0).toISOString(),
+    zones: [{
+      id: 'low-e',
+      assetId: 'sample-low-e',
+      rootNote: 40,
+      lowNote: 35,
+      highNote: 59,
+      lowVelocity: 1,
+      highVelocity: 127,
+      articulation: 'pluck',
+    }],
+  };
+}
+
+describe('instrument library', () => {
+  it('saves reusable manifests, finds exact prompts, and reloads by family', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'sample-low-e',
+      name: 'Low E',
+      mimeType: 'audio/wav',
+      data: new ArrayBuffer(8),
+      updatedAt: new Date(0).toISOString(),
+    });
+    const library = new MemoryInstrumentLibrary(assets);
+    const saved = await library.save(packageFixture(), ['generated', 'guitar']);
+
+    expect(saved.instrument.name).toBe('Clean electric guitar');
+    expect((await library.findExact('fretted', ' clean single-coil electric guitar, warm studio tone '))?.instrument.id)
+      .toBe('guitar-clean-01');
+    expect((await library.list('fretted')).map(item => item.instrument.id)).toEqual(['guitar-clean-01']);
+    expect((await library.load('guitar-clean-01'))?.tags).toEqual(['generated', 'guitar']);
+  });
+
+  it('renames entries without changing their sample references', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'sample-low-e',
+      name: 'Low E',
+      mimeType: 'audio/wav',
+      data: new ArrayBuffer(8),
+      updatedAt: new Date(0).toISOString(),
+    });
+    const library = new MemoryInstrumentLibrary(assets);
+    await library.save(packageFixture());
+
+    const renamed = await library.rename('guitar-clean-01', 'Studio Clean Guitar');
+    expect(renamed.instrument.name).toBe('Studio Clean Guitar');
+    expect(renamed.instrument.zones[0]?.assetId).toBe('sample-low-e');
+  });
+
+  it('does not delete audio assets when a library entry is deleted', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'sample-low-e',
+      name: 'Low E',
+      mimeType: 'audio/wav',
+      data: new ArrayBuffer(8),
+      updatedAt: new Date(0).toISOString(),
+    });
+    const library = new MemoryInstrumentLibrary(assets);
+    await library.save(packageFixture());
+    await library.delete('guitar-clean-01');
+
+    expect(await library.load('guitar-clean-01')).toBeUndefined();
+    expect(await assets.load('sample-low-e')).toBeDefined();
+  });
+
+  it('rejects manifests whose sample references are missing', async () => {
+    const library = new MemoryInstrumentLibrary(new MemoryAudioAssetStore());
+    await expect(library.save(packageFixture())).rejects.toThrow('missing audio asset');
+  });
+});
