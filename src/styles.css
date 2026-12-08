@@ -1425,3 +1425,9 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 .guitar-neck-note.is-muted-note { position:static; align-self:center; justify-self:center; border-color:#806f70; color:#d5a5a5; background:#382a30; transform:none; }
 .guitar-neck-help { margin:0; color:#9d93a9; font-size:10px; line-height:1.5; }
 @media(max-width:650px) { .guitar-neck-wrap { padding:9px 6px; } .guitar-neck-string-row { grid-template-columns:25px minmax(0,1fr); gap:5px; } }
+
+
+/* Persistent generated-instrument library controls */
+.instrument-library-picker { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
+.instrument-library-picker select { flex: 1 1 12rem; min-width: 0; }
+.instrument-library-picker button { flex: 0 0 auto; }
