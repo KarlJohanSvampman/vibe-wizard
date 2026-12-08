@@ -1431,3 +1431,37 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 .instrument-library-picker { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
 .instrument-library-picker select { flex: 1 1 12rem; min-width: 0; }
 .instrument-library-picker button { flex: 0 0 auto; }
+
+
+.instrument-library-manager {
+  margin-top: 18px; padding: 18px; border: 1px solid rgba(190,171,226,.14);
+  border-radius: 14px; background: rgba(7,7,13,.24);
+}
+.instrument-library-toolbar {
+  display: grid; grid-template-columns: minmax(180px, 1fr) minmax(130px, .55fr) auto;
+  gap: 8px; margin: 14px 0;
+}
+.instrument-library-toolbar input, .instrument-library-toolbar select {
+  min-width: 0; width: 100%; padding: 9px 10px; border: 1px solid rgba(190,171,226,.2);
+  border-radius: 8px; color: #eee8fa; background: rgba(8,8,15,.72); font: inherit; font-size: 11px;
+}
+.instrument-library-list { display: grid; gap: 8px; max-height: 330px; overflow-y: auto; }
+.instrument-library-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px; border: 1px solid rgba(255,255,255,.07); border-radius: 10px;
+  background: rgba(255,255,255,.025);
+}
+.instrument-library-info { min-width: 0; display: grid; gap: 4px; }
+.instrument-library-info strong { color: #eee7fb; font-size: 12px; }
+.instrument-library-info small, .instrument-library-info p { margin: 0; color: #928ba2; font-size: 10px; }
+.instrument-library-info p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 480px; }
+.instrument-library-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; }
+.instrument-library-actions .transport-button { padding: 7px 9px; font-size: 10px; }
+.instrument-library-status { margin: 10px 0 0; color: #a99fba; font-size: 10px; }
+@media (max-width: 620px) {
+  .instrument-library-toolbar { grid-template-columns: 1fr 1fr; }
+  .instrument-library-toolbar input { grid-column: 1 / -1; }
+  .instrument-library-card { align-items: flex-start; flex-direction: column; }
+  .instrument-library-actions { justify-content: flex-start; }
+  .instrument-library-info p { max-width: 100%; white-space: normal; }
+}
