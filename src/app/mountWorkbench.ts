@@ -1810,6 +1810,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                   progress => { status.textContent = progress.message + ' · ' + progress.completedPads + '/' + progress.totalPads; },
                   controller.signal,
                 );
+                await instrumentLibrary.save(generated.instrument, ['generated', 'drum-kit']);
                 const drumKitAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
                 const beforeEdit = project;
@@ -1860,6 +1861,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 const generated = await generateKeyboardInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
+                await instrumentLibrary.save(generated.instrument, ['generated', 'keyboard']);
                 const keyboardSampleAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
                 const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds }); projectHistory.commit(beforeEdit, project);
@@ -1894,6 +1896,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 const generated = await generateFrettedInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'fretted-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
+                await instrumentLibrary.save(generated.instrument, ['generated', 'fretted']);
                 const frettedSampleAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
                 const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds }); projectHistory.commit(beforeEdit, project);
