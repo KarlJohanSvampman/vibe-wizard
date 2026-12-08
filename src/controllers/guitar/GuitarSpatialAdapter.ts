@@ -121,7 +121,7 @@ export class GuitarSpatialAdapter {
           this.pads.forEach((pad, index) => { const d = pad.position.distanceTo(local); if (d < distance) { distance = d; nearest = index; } });
           if (nearest >= 0 && nearest !== this.lastChordIndex) {
             this.lastChordIndex = nearest;
-            this.guitar.selectChord(this.guitar.chords[nearest]!.id);
+            this.guitar.holdFret(nearest);
             this.pads.forEach((pad, index) => (pad.material as MeshBasicMaterial).color.setHex(index === nearest ? 0xffb347 : 0x66558a));
           }
         }
@@ -146,8 +146,8 @@ export class GuitarSpatialAdapter {
           const dy = local.y - this.previousRight.y;
           const dz = local.z - this.previousRight.z;
           if (delta > 0.035 && elapsed > 0 && elapsed < 0.22 && Math.abs(dx) > Math.abs(dy) * 0.7) {
-            this.guitar.strum(this.guitar.selectedChord, velocity, time, dy >= 0 ? 'down' : 'up');
-            this.onStrum?.((dy >= 0 ? 'Down' : 'Up') + ' strum · ' + this.guitar.selectedChord.name);
+            const played = this.guitar.strum(this.guitar.selectedChord, velocity, time, dy >= 0 ? 'down' : 'up');
+            this.onStrum?.((dy >= 0 ? 'Down' : 'Up') + ' strum · ' + this.guitar.selectedChord.name + ' · ' + played.length + ' strings');
             this.previousRight = undefined;
           } else if (Math.abs(dz) > 0.025 && Math.abs(dx) < 0.025 && Math.abs(dy) < 0.08 && local.y > -0.12 && local.y < 0.79) {
             const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
