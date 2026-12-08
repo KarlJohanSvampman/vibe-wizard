@@ -8,6 +8,7 @@ import { ReverbEffect } from '../audio/effects/ReverbEffect.js';
 import { AudioEffectChain } from '../rack/AudioEffectChain.js';
 import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
+import { createInstrumentLibrary } from '../audio/InstrumentLibrary.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
 import { generateKeyboardInstrument } from '../audio/KeyboardInstrumentGeneration.js';
 import { generateFrettedInstrument } from '../audio/FrettedInstrumentGeneration.js';
@@ -83,6 +84,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   let sharedDelayReturn: SharedSendReturn | undefined;
   let sharedReverbReturn: SharedSendReturn | undefined;
   const sampleAssets = createAudioAssetStore();
+  const instrumentLibrary = createInstrumentLibrary(sampleAssets);
   let spatialSampleAssets: Array<{ id: string; name: string; origin: string }> = [];
   let spatialSampleIndex = 0;
   const parameterBus = new ParameterBus();
