@@ -901,7 +901,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       <div class="controller-component-tools"><button type="button" data-add-component="knob">＋ Knob</button><button type="button" data-add-component="slider">＋ Slider</button><button type="button" data-add-component="button">＋ Button</button><button type="button" data-add-component="toggle">＋ Toggle</button><button type="button" data-add-component="xy-pad">＋ XY pad</button><button type="button" data-add-component="keyboard">＋ Keyboard</button><button type="button" data-add-component="drum-pad">＋ Drum pad</button><button type="button" data-add-component="guitar-fret">＋ Guitar fret</button><button type="button" data-add-component="turntable">＋ Turntable</button></div>
       <div id="controller-board" class="controller-board" aria-label="Controller layout"></div><p id="controller-status" class="controller-status" role="status">Create a preset, add controls, then assign each control to a track parameter.</p>
       <div class="section-heading"><div><p class="eyebrow">GUITAR HERO INSTRUMENT</p><h3>Virtual chord guitar</h3></div><span class="module-chip">LEFT HAND · CHORDS / RIGHT HAND · STRUM</span></div>
-      <div id="guitar-chords" class="guitar-chords"></div><div id="guitar-strum" class="guitar-strum" role="button" tabindex="0" aria-label="Swipe here to strum guitar">Swipe across the strings to strum</div><p id="guitar-status" class="controller-status">Choose a chord, then swipe down or up across the strings. Six chord slots include an open/no-fret chord.</p>
+      <div id="guitar-chords" class="guitar-chords"></div><div class="guitar-neck-wrap"><div class="guitar-neck-heading"><span>STRING / FRETBOARD VIEW</span><span id="guitar-neck-chord">OPEN TUNING</span></div><div id="guitar-neck" class="guitar-neck" aria-label="Six-string guitar chord fingering"></div><p class="guitar-neck-help">The highlighted fret shows the selected chord tone on each string. Tap a string marker to pluck it; muted strings are marked ×.</p></div><div id="guitar-strum" class="guitar-strum" role="button" tabindex="0" aria-label="Swipe here to strum guitar">Swipe across the strings to strum</div><p id="guitar-status" class="controller-status">Choose a chord, then swipe down or up across the strings. Six chord slots include an open/no-fret chord.</p>
       <div class="section-heading"><div><p class="eyebrow">TURNTABLE DECK</p><h3>Scratch and manipulate a sample</h3></div><span class="module-chip">PITCH · SPEED · SCRATCH</span></div>
       <div class="turntable-controls"><select id="turntable-asset" aria-label="Turntable audio asset"><option value="">Choose a local audio asset…</option></select><button id="turntable-load" class="transport-button" type="button">Load deck</button><button id="turntable-play" class="transport-button" type="button" disabled>▶ Play</button><button id="turntable-stop" class="transport-button" type="button" disabled>■ Stop</button><button id="turntable-record" class="transport-button" type="button" disabled>● Record take</button><button id="turntable-finish-recording" class="transport-button" type="button" disabled>Finish take</button><label>Speed <input id="turntable-speed" type="range" min="-2" max="2" step="0.01" value="1"></label><output id="turntable-speed-value">1.00×</output></div>
       <div id="turntable-platter" class="turntable-platter" role="slider" tabindex="0" aria-label="Scratch platter"><span>VINYL</span><small>Drag horizontally to scratch</small></div>
@@ -2152,6 +2152,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const guitarChordPanel = controllerElement<HTMLElement>('#guitar-chords');
   const guitarStrumSurface = controllerElement<HTMLElement>('#guitar-strum');
   const guitarStatus = controllerElement<HTMLElement>('#guitar-status');
+  const guitarNeck = controllerElement<HTMLElement>('#guitar-neck');
+  const guitarNeckChord = controllerElement<HTMLElement>('#guitar-neck-chord');
   const turntableAssetSelect = controllerElement<HTMLSelectElement>('#turntable-asset');
   const turntableLoadButton = controllerElement<HTMLButtonElement>('#turntable-load');
   const turntablePlayButton = controllerElement<HTMLButtonElement>('#turntable-play');
@@ -2327,11 +2329,44 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       const select = document.createElement('select'); select.setAttribute('aria-label', 'Assign chord to guitar button ' + (index + 1));
       for (const optionChord of guitar.chordLibrary) { const option = document.createElement('option'); option.value = optionChord.id; option.textContent = optionChord.name; select.append(option); }
       select.value = chord.id;
-      select.addEventListener('change', () => { guitar.assignChord(index, select.value); refreshGuitar(); });
+      select.addEventListener('change', () => { guitar.assignChord(index, select.value); refreshGuitar(); void persistProject(); });
       const button = document.createElement('button'); button.type = 'button'; button.textContent = String(index + 1) + ' · ' + chord.name;
       button.classList.toggle('is-active', guitar.selectedChord.id === chord.id);
-      button.addEventListener('click', () => { guitar.selectChord(chord.id); refreshGuitar(); guitarStatus.textContent = 'Selected ' + chord.name + ' chord · ' + chord.midiNotes.length + ' strings.'; });
+      button.setAttribute('aria-pressed', String(guitar.selectedChord.id === chord.id));
+      button.addEventListener('click', () => { guitar.holdFret(index); refreshGuitar(); guitarStatus.textContent = 'Holding fret ' + (index + 1) + ' · ' + chord.name + ' · ' + chord.midiNotes.length + ' active strings.'; });
       slot.append(button, select); guitarChordPanel.append(slot);
+    });
+    const selected = guitar.selectedChord;
+    guitarNeckChord.textContent = selected.name.toUpperCase();
+    guitarNeck.replaceChildren();
+    const openNotes = [40, 45, 50, 55, 59, 64];
+    const stringNames = ['E₂', 'A₂', 'D₃', 'G₃', 'B₃', 'E₄'];
+    selected.stringNotes.forEach((pitch, stringIndex) => {
+      const row = document.createElement('div'); row.className = 'guitar-neck-string-row';
+      const label = document.createElement('span'); label.className = 'guitar-neck-string-label'; label.textContent = stringNames[stringIndex]!;
+      const rail = document.createElement('div'); rail.className = 'guitar-neck-frets';
+      for (let fret = 0; fret <= 12; fret++) {
+        const cell = document.createElement('span'); cell.className = 'guitar-neck-fret';
+        if (fret === 0 || fret === 3 || fret === 5 || fret === 7 || fret === 9 || fret === 12) cell.dataset.marker = String(fret);
+        rail.append(cell);
+      }
+      if (pitch === null) {
+        row.classList.add('is-muted');
+        const mute = document.createElement('span'); mute.className = 'guitar-neck-note is-muted-note'; mute.textContent = '×'; mute.setAttribute('aria-label', stringNames[stringIndex] + ' muted'); rail.append(mute);
+      } else {
+        const fret = Math.max(0, Math.min(12, pitch - openNotes[stringIndex]!));
+        const marker = document.createElement('button'); marker.type = 'button'; marker.className = 'guitar-neck-note';
+        marker.style.left = ((fret + 0.5) / 13 * 100) + '%';
+        marker.textContent = String(fret);
+        marker.title = 'Pluck ' + stringNames[stringIndex] + ' · fret ' + fret + ' · MIDI ' + pitch;
+        marker.setAttribute('aria-label', 'Pluck ' + stringNames[stringIndex] + ' chord note at fret ' + fret);
+        marker.addEventListener('click', () => {
+          guitar.pluckString(stringIndex, 0.78);
+          guitarStatus.textContent = 'Plucked ' + stringNames[stringIndex] + ' · ' + selected.name + ' · MIDI ' + pitch;
+        });
+        rail.append(marker);
+      }
+      row.append(label, rail); guitarNeck.append(row);
     });
   };
   refreshGuitar();
