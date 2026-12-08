@@ -961,7 +961,58 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             void instrumentLibrary.delete(entry.instrument.id).then(() => refreshInstrumentLibrary())
               .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not delete instrument.'; });
           });
-          actions.append(preview, rename, remove); card.append(info, actions); libraryList.append(card);
+          const assign = document.createElement('button'); assign.type = 'button'; assign.className = 'transport-button'; assign.textContent = '＋ Assign to track';
+          const selected = activeTrack();
+          const compatible = Boolean(selected && (
+            (entry.instrument.family === 'keyboard' && selected.instrumentType === 'piano') ||
+            (entry.instrument.family === 'drum-pad' && selected.instrumentType === 'drums') ||
+            entry.instrument.family === 'fretted'
+          ));
+          assign.disabled = !compatible || recorder.isRecording || anyTransportPlaying() || Boolean(generationAbortController);
+          assign.title = !selected ? 'Add or select an instrument track first.' :
+            entry.instrument.family === 'keyboard' && selected.instrumentType !== 'piano' ? 'Select a Piano track to assign this keyboard.' :
+            entry.instrument.family === 'drum-pad' && selected.instrumentType !== 'drums' ? 'Select a Drum Kit track to assign this kit.' :
+            'Assign this saved instrument to the currently selected track.';
+          assign.addEventListener('click', () => { void (async () => {
+            try {
+              const target = activeTrack();
+              if (!target) throw new Error('Select an instrument track first.');
+              if (recorder.isRecording || anyTransportPlaying()) throw new Error('Stop playback and recording before changing an instrument.');
+              const saved = await instrumentLibrary.load(entry.instrument.id);
+              if (!saved) throw new Error('Saved instrument was not found.');
+              if (saved.instrument.family === 'keyboard' && target.instrumentType !== 'piano') throw new Error('Keyboard instruments require a Piano track.');
+              if (saved.instrument.family === 'drum-pad' && target.instrumentType !== 'drums') throw new Error('Drum kits require a Drum Kit track.');
+              const mapping: Record<string, string> = {};
+              for (const zone of saved.instrument.zones) mapping[String(zone.rootNote)] = zone.assetId;
+              const patch = saved.instrument.family === 'keyboard' ? { keyboardSampleAssetIds: mapping } :
+                saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping } : { frettedSampleAssetIds: mapping };
+              const beforeEdit = project;
+              project = updateProjectTrack(project, target.id, patch);
+              projectHistory.commit(beforeEdit, project);
+              const updatedTrack = project.tracks.find(track => track.id === target.id);
+              if (!updatedTrack) throw new Error('Selected track could not be found.');
+              const resources = ensureTrackRuntime(updatedTrack, false);
+              if (audioReady) {
+                const mapped = await Promise.all(saved.instrument.zones.map(async zone => {
+                  const asset = await sampleAssets.load(zone.assetId);
+                  if (!asset) throw new Error('Missing saved sample: ' + zone.assetId);
+                  return saved.instrument.family === 'drum-pad'
+                    ? { pitch: zone.rootNote, data: asset.data }
+                    : { rootNote: zone.rootNote, data: asset.data };
+                }));
+                if (saved.instrument.family === 'keyboard') await resources.instrument.loadKeyboardSamples(mapped as Array<{rootNote:number;data:ArrayBuffer}>);
+                else if (saved.instrument.family === 'drum-pad') await resources.instrument.loadDrumKitSamples(mapped as Array<{pitch:number;data:ArrayBuffer}>);
+                else await resources.instrument.loadFrettedSamples(mapped as Array<{rootNote:number;data:ArrayBuffer}>);
+              }
+              await persistProject();
+              libraryStatus.textContent = 'Assigned ' + saved.instrument.name + ' to ' + updatedTrack.name + '.';
+              updateProjectUi();
+              await refreshInstrumentLibrary();
+            } catch (error) {
+              libraryStatus.textContent = error instanceof Error ? error.message : 'Could not assign saved instrument.';
+            }
+          })(); });
+          actions.append(assign, preview, rename, remove); card.append(info, actions); libraryList.append(card);
         }
         libraryStatus.textContent = filtered.length + ' saved instrument' + (filtered.length === 1 ? '' : 's') + (query ? ' matching your search.' : '.');
       } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not load instrument library.'; }
