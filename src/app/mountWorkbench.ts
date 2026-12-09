@@ -930,12 +930,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const refreshInstrumentLibrary = async () => {
       try {
         libraryEntries = await instrumentLibrary.list(libraryFamily.value as Parameters<typeof instrumentLibrary.list>[0] || undefined);
-        const selectedCollection = libraryCollection.value;
         const collectionNames = [...new Set(libraryEntries.flatMap(entry => entry.collections ?? []))].sort((a, b) => a.localeCompare(b));
         const previousCollection = libraryCollection.value;
         libraryCollection.replaceChildren(new Option('All collections', ''));
         for (const name of collectionNames) libraryCollection.add(new Option(name, name));
         if (collectionNames.includes(previousCollection)) libraryCollection.value = previousCollection;
+        const selectedCollection = libraryCollection.value;
         const query = librarySearch.value.trim().toLocaleLowerCase();
         const filtered = libraryEntries.filter(entry =>
           (!selectedCollection || (entry.collections ?? []).includes(selectedCollection)) &&
@@ -956,6 +956,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           detail.textContent = entry.instrument.family + ' · ' + entry.instrument.zones.length + ' samples · ' + entry.tags.join(', ');
           const prompt = document.createElement('p'); prompt.className = 'instrument-library-prompt'; prompt.textContent = entry.instrument.prompt;
           info.append(title, detail, prompt);
+          if (entry.collections?.length) {
+            const collectionLine = document.createElement('small'); collectionLine.className = 'instrument-library-collection-label';
+            collectionLine.textContent = 'Collections: ' + entry.collections.join(' · '); info.append(collectionLine);
+          }
           const sampleDetails = document.createElement('details'); sampleDetails.className = 'instrument-library-details';
           const sampleSummary = document.createElement('summary'); sampleSummary.textContent = 'Instrument details · ' + entry.instrument.noteMin + '–' + entry.instrument.noteMax + ' MIDI · ' + entry.instrument.velocityLayers + ' velocity layer(s)';
           const sampleList = document.createElement('div'); sampleList.className = 'instrument-library-samples';
@@ -1054,7 +1058,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           duplicate.addEventListener('click', () => { void (async () => {
             try {
               const copy = { ...entry.instrument, id: crypto.randomUUID(), name: entry.instrument.name + ' Copy', createdAt: new Date().toISOString() };
-              await instrumentLibrary.save(copy, entry.tags);
+              await instrumentLibrary.save(copy, entry.tags, entry.collections ?? []);
               libraryStatus.textContent = 'Created a reusable copy of ' + entry.instrument.name + '.';
               await refreshInstrumentLibrary();
             } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not duplicate instrument.'; }
