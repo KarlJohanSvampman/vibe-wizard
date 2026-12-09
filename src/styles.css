@@ -1509,3 +1509,27 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 @media (max-width: 560px) {
   .instrument-library-actions .transport-button { flex: 1 1 28%; }
 }
+
+
+/* Instrument library collections */
+.instrument-library-toolbar .instrument-library-collection {
+  min-width: 150px;
+  max-width: 220px;
+  padding: 8px 9px;
+  border: 1px solid rgba(179,151,226,.22);
+  border-radius: 7px;
+  color: #f3eefb;
+  background: #171420;
+  font: inherit;
+  font-size: 11px;
+}
+.instrument-library-collection-label {
+  display: block;
+  margin-top: 5px;
+  color: #a9dfc6;
+  font-size: 9px;
+  line-height: 1.4;
+}
+@media (max-width: 560px) {
+  .instrument-library-toolbar .instrument-library-collection { flex: 1 1 100%; max-width: none; }
+}
