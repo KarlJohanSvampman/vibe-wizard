@@ -42,8 +42,24 @@ describe('GuitarController Guitar-Hero chord voicings', () => {
     guitar.assignChord(5, 'am');
     guitar.holdFret(5);
     expect(guitar.selectedChord.id).toBe('am');
+    expect(guitar.selectedButton).toBe(5);
     expect(() => guitar.assignChord(6, 'c')).toThrow(/between 0 and 5/);
     expect(() => guitar.selectChord('not-a-chord')).toThrow(/not assigned/);
+  });
+  it('keeps selection tied to the performance button when that button is reassigned', () => {
+    const guitar = new GuitarController({ sourceId: 'g', emit: () => undefined });
+    guitar.holdFret(2);
+    expect(guitar.selectedChord.id).toBe('g');
+    guitar.assignChord(2, 'dm');
+    expect(guitar.selectedChord.id).toBe('dm');
+    expect(guitar.selectedButton).toBe(2);
+  });
+  it('uses the requested strum direction to reverse string order', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'g', emit, now: () => 1 });
+    guitar.selectChord('c');
+    guitar.strum(undefined, 0.8, 1, 'up');
+    expect(emit.mock.calls.filter(call => call[0].kind === 'note-on').map(call => call[0].pitch)).toEqual([64, 60, 55, 52, 48]);
   });
   it('shortens note gates while palm muted without changing velocity', () => {
     const emit = vi.fn();
