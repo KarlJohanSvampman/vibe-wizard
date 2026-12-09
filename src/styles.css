@@ -1523,6 +1523,20 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   font: inherit;
   font-size: 11px;
 }
+.instrument-library-toolbar .instrument-library-sort {
+  min-width: 145px;
+  max-width: 190px;
+  padding: 8px 9px;
+  border: 1px solid rgba(179,151,226,.22);
+  border-radius: 7px;
+  color: #f3eefb;
+  background: #171420;
+  font: inherit;
+  font-size: 11px;
+}
+.instrument-library-toolbar .instrument-library-manage-collections {
+  white-space: nowrap;
+}
 .instrument-library-collection-label {
   display: block;
   margin-top: 5px;
@@ -1531,5 +1545,7 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   line-height: 1.4;
 }
 @media (max-width: 560px) {
-  .instrument-library-toolbar .instrument-library-collection { flex: 1 1 100%; max-width: none; }
+  .instrument-library-toolbar .instrument-library-collection,
+  .instrument-library-toolbar .instrument-library-sort,
+  .instrument-library-toolbar .instrument-library-manage-collections { flex: 1 1 100%; max-width: none; }
 }
