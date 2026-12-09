@@ -8,10 +8,11 @@ export interface SavedInstrument {
   readonly savedAt: string;
   readonly updatedAt: string;
   readonly tags: readonly string[];
+  readonly collections?: readonly string[];
 }
 
 export interface InstrumentLibraryStore {
-  save(instrument: InstrumentPackage, tags?: readonly string[]): Promise<SavedInstrument>;
+  save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[]): Promise<SavedInstrument>;
   load(id: string): Promise<SavedInstrument | undefined>;
   list(family?: InstrumentPackage['family']): Promise<SavedInstrument[]>;
   findExact(family: InstrumentPackage['family'], prompt: string): Promise<SavedInstrument | undefined>;
@@ -31,6 +32,7 @@ function cloneEntry(entry: SavedInstrument): SavedInstrument {
       zones: entry.instrument.zones.map(zone => ({ ...zone })),
     },
     tags: [...entry.tags],
+    collections: [...(entry.collections ?? [])],
   };
 }
 
@@ -62,7 +64,7 @@ export class IndexedDbInstrumentLibrary implements InstrumentLibraryStore {
     this.database = openDatabase(factory);
   }
 
-  async save(instrument: InstrumentPackage, tags: readonly string[] = []): Promise<SavedInstrument> {
+  async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[]): Promise<SavedInstrument> {
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
     const missing = await Promise.all(instrument.zones.map(async zone => ({
@@ -79,7 +81,8 @@ export class IndexedDbInstrumentLibrary implements InstrumentLibraryStore {
       instrument: { ...instrument, zones: instrument.zones.map(zone => ({ ...zone })) },
       savedAt: previous?.savedAt ?? now,
       updatedAt: now,
-      tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))],
+      tags: [...new Set((tags ?? previous?.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
+      collections: [...new Set((collections ?? previous?.collections ?? []).map(name => name.trim()).filter(Boolean))],
     };
     const database = await this.database;
     await new Promise<void>((resolve, reject) => {
@@ -152,7 +155,7 @@ export class MemoryInstrumentLibrary implements InstrumentLibraryStore {
 
   constructor(private readonly assets: AudioAssetStore) {}
 
-  async save(instrument: InstrumentPackage, tags: readonly string[] = []): Promise<SavedInstrument> {
+  async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[]): Promise<SavedInstrument> {
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
     for (const zone of instrument.zones) {
@@ -165,7 +168,8 @@ export class MemoryInstrumentLibrary implements InstrumentLibraryStore {
       instrument: { ...instrument, zones: instrument.zones.map(zone => ({ ...zone })) },
       savedAt: previous?.savedAt ?? now,
       updatedAt: now,
-      tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))],
+      tags: [...new Set((tags ?? previous?.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
+      collections: [...new Set((collections ?? previous?.collections ?? []).map(name => name.trim()).filter(Boolean))],
     };
     this.entries.set(instrument.id, cloneEntry(entry));
     return cloneEntry(entry);
