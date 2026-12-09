@@ -899,6 +899,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         <select class="instrument-library-family" aria-label="Filter by instrument family">
           <option value="">All families</option><option value="keyboard">Keyboard</option><option value="drum-pad">Drum kits</option><option value="fretted">Fretted</option><option value="wind">Wind</option><option value="bowed-string">Bowed strings</option>
         </select>
+        <select class="instrument-library-collection" aria-label="Filter by collection"><option value="">All collections</option></select>
         <button class="transport-button instrument-library-refresh" type="button">Refresh</button>
       </div>
       <div class="instrument-library-list" role="list" aria-label="Saved instruments"></div>
@@ -907,6 +908,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     instrumentPane.append(libraryManager);
     const librarySearch = libraryManager.querySelector<HTMLInputElement>('.instrument-library-search')!;
     const libraryFamily = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-family')!;
+    const libraryCollection = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-collection')!;
     const libraryList = libraryManager.querySelector<HTMLDivElement>('.instrument-library-list')!;
     const libraryStatus = libraryManager.querySelector<HTMLParagraphElement>('.instrument-library-status')!;
     let libraryEntries: Awaited<ReturnType<typeof instrumentLibrary.list>> = [];
@@ -928,11 +930,20 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const refreshInstrumentLibrary = async () => {
       try {
         libraryEntries = await instrumentLibrary.list(libraryFamily.value as Parameters<typeof instrumentLibrary.list>[0] || undefined);
+        const selectedCollection = libraryCollection.value;
+        const collectionNames = [...new Set(libraryEntries.flatMap(entry => entry.collections ?? []))].sort((a, b) => a.localeCompare(b));
+        const previousCollection = libraryCollection.value;
+        libraryCollection.replaceChildren(new Option('All collections', ''));
+        for (const name of collectionNames) libraryCollection.add(new Option(name, name));
+        if (collectionNames.includes(previousCollection)) libraryCollection.value = previousCollection;
         const query = librarySearch.value.trim().toLocaleLowerCase();
-        const filtered = libraryEntries.filter(entry => !query ||
-          entry.instrument.name.toLocaleLowerCase().includes(query) ||
-          entry.instrument.prompt.toLocaleLowerCase().includes(query) ||
-          entry.tags.some(tag => tag.toLocaleLowerCase().includes(query)));
+        const filtered = libraryEntries.filter(entry =>
+          (!selectedCollection || (entry.collections ?? []).includes(selectedCollection)) &&
+          (!query ||
+            entry.instrument.name.toLocaleLowerCase().includes(query) ||
+            entry.instrument.prompt.toLocaleLowerCase().includes(query) ||
+            entry.tags.some(tag => tag.toLocaleLowerCase().includes(query)) ||
+            (entry.collections ?? []).some(name => name.toLocaleLowerCase().includes(query))));
         libraryList.replaceChildren();
         for (const entry of filtered) {
           const card = document.createElement('article');
@@ -1032,6 +1043,13 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             void instrumentLibrary.save(entry.instrument, value.split(',')).then(() => refreshInstrumentLibrary())
               .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not update tags.'; });
           });
+          const editCollections = document.createElement('button'); editCollections.type = 'button'; editCollections.className = 'transport-button'; editCollections.textContent = 'Collections';
+          editCollections.addEventListener('click', () => {
+            const value = window.prompt('Comma-separated collection names (e.g. Ambient, Cinematic, Favorites)', (entry.collections ?? []).join(', '));
+            if (value === null) return;
+            void instrumentLibrary.save(entry.instrument, entry.tags, value.split(',')).then(() => refreshInstrumentLibrary())
+              .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not update collections.'; });
+          });
           const duplicate = document.createElement('button'); duplicate.type = 'button'; duplicate.className = 'transport-button'; duplicate.textContent = 'Duplicate';
           duplicate.addEventListener('click', () => { void (async () => {
             try {
@@ -1041,13 +1059,14 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               await refreshInstrumentLibrary();
             } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not duplicate instrument.'; }
           })(); });
-          actions.append(assign, preview, editTags, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
+          actions.append(assign, preview, editTags, editCollections, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
         }
         libraryStatus.textContent = filtered.length + ' saved instrument' + (filtered.length === 1 ? '' : 's') + (query ? ' matching your search.' : '.');
       } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not load instrument library.'; }
     };
     librarySearch.addEventListener('input', () => { void refreshInstrumentLibrary(); });
     libraryFamily.addEventListener('change', () => { void refreshInstrumentLibrary(); });
+    libraryCollection.addEventListener('change', () => { void refreshInstrumentLibrary(); });
     libraryManager.querySelector('.instrument-library-refresh')!.addEventListener('click', () => { void refreshInstrumentLibrary(); });
     void refreshInstrumentLibrary();
     take<HTMLElement>('#sampler-editor', instrumentPane);
