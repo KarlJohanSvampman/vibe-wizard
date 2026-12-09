@@ -147,3 +147,16 @@ Controller trigger-ray and left-hand index/thumb pinch activate Previous, Previe
 The Sample Browser now includes a headset filter cycle for All, Imported, AI Generated, and AI Transformed assets, using the same filter values as the desktop asset browser. Changing the filter resets selection to the first matching asset. A dedicated Stop control halts the current preview and rewinds it; starting another preview continues to replace the previous preview as before.
 
 The filter refreshes the same asset-browser query and does not create a second library. Validate filter contents against the desktop browser, preview stop/restart behavior, and controller/pinch hit targets on a physical Quest headset.
+
+
+## VR guitar performance controller
+
+The spatial guitar uses the platform-neutral `GuitarController` chord voicings. The left index fingertip selects one of six assignable chord pads above the neck; selection remains active after the hand leaves the pad, so the right hand can strum without having to keep both hands in a narrow pose. The selected pad remains highlighted.
+
+The right index fingertip plays across the string plane:
+- A swipe across the string axis (local X) triggers a strum. Low-E-to-high-E travel is a downstroke; the reverse is an upstroke.
+- A short movement toward/away from the string plane near one string plucks that string from the selected chord voicing.
+- Strings with a `null` pitch in the selected voicing are muted and are not triggered.
+- Played strings briefly highlight. Visual feedback follows the same chord data as the audio, so muted strings remain visually inactive.
+
+Leaving the selector area or losing left-hand tracking resets pad-edge detection, allowing the same chord pad to be selected again. Losing right-hand tracking or leaving the play area resets gesture history so reacquisition cannot create a false long swipe. The Quest implementation still requires physical-device validation for gesture thresholds, tracking stability, and comfort.

@@ -58,7 +58,7 @@ export class GuitarController {
   readonly chordLibrary = GUITAR_CHORD_LIBRARY;
   /** Six independently assignable Guitar-Hero-style fret buttons. */
   readonly chords: GuitarChord[] = [GUITAR_CHORD_LIBRARY[0]!, GUITAR_CHORD_LIBRARY[1]!, GUITAR_CHORD_LIBRARY[2]!, GUITAR_CHORD_LIBRARY[3]!, GUITAR_CHORD_LIBRARY[4]!, GUITAR_CHORD_LIBRARY[5]!];
-  private selectedChordId = 'open';
+  private selectedButtonIndex = 0;
   private activeNotes = new Set<string>();
   private swipeStart?: { x: number; y: number; time: number };
   private noteSequence = 0;
@@ -68,11 +68,12 @@ export class GuitarController {
   private readonly now: () => number;
 
   constructor(private readonly options: GuitarControllerOptions) { this.now = options.now ?? (() => performance.now() / 1000); }
-  get selectedChord(): GuitarChord { return this.chords.find(item => item.id === this.selectedChordId) ?? this.chordLibrary[0]!; }
+  get selectedChord(): GuitarChord { return this.chords[this.selectedButtonIndex] ?? this.chordLibrary[0]!; }
+  get selectedButton(): number { return this.selectedButtonIndex; }
   selectChord(id: string): void {
-    const assigned = this.chords.find(item => item.id === id);
-    if (!assigned) throw new Error('Chord is not assigned to a performance fret: ' + id);
-    this.selectedChordId = id;
+    const assignedIndex = this.chords.findIndex(item => item.id === id);
+    if (assignedIndex < 0) throw new Error('Chord is not assigned to a performance fret: ' + id);
+    this.selectedButtonIndex = assignedIndex;
   }
   assignChord(buttonIndex: number, chordId: string): void {
     if (!Number.isInteger(buttonIndex) || buttonIndex < 0 || buttonIndex > 5) throw new Error('Guitar chord button must be between 0 and 5.');
@@ -83,7 +84,7 @@ export class GuitarController {
   /** Hold/release one of the six Guitar-Hero-style fret buttons. */
   holdFret(buttonIndex: number): void {
     if (!Number.isInteger(buttonIndex) || buttonIndex < 0 || buttonIndex > 5) throw new Error('Guitar fret button must be between 0 and 5.');
-    this.selectChord(this.chords[buttonIndex]!.id);
+    this.selectedButtonIndex = buttonIndex;
   }
   beginStrum(x: number, y: number, time = this.now()): void { this.swipeStart = { x, y, time }; }
   endStrum(x: number, y: number, time = this.now()): StrumResult | undefined {
