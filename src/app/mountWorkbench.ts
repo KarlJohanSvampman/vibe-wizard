@@ -900,6 +900,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           <option value="">All families</option><option value="keyboard">Keyboard</option><option value="drum-pad">Drum kits</option><option value="fretted">Fretted</option><option value="wind">Wind</option><option value="bowed-string">Bowed strings</option>
         </select>
         <select class="instrument-library-collection" aria-label="Filter by collection"><option value="">All collections</option></select>
+        <button class="transport-button instrument-library-stop" type="button" disabled>■ Stop audition</button>
         <button class="transport-button instrument-library-refresh" type="button">Refresh</button>
       </div>
       <div class="instrument-library-list" role="list" aria-label="Saved instruments"></div>
@@ -913,19 +914,54 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const libraryStatus = libraryManager.querySelector<HTMLParagraphElement>('.instrument-library-status')!;
     let libraryEntries: Awaited<ReturnType<typeof instrumentLibrary.list>> = [];
     let libraryPreview: AudioBufferSourceNode | undefined;
+    let libraryPreviewRequest = 0;
+    const stopLibraryPreview = (announce = true) => {
+      libraryPreviewRequest += 1;
+      const source = libraryPreview;
+      libraryPreview = undefined;
+      if (source) {
+        try { source.stop(); } catch { /* The source may already have ended. */ }
+        source.disconnect();
+      }
+      libraryManager.querySelector<HTMLButtonElement>('.instrument-library-stop')!.disabled = true;
+      if (announce) libraryStatus.textContent = 'Audition stopped.';
+    };
+    libraryManager.querySelector<HTMLButtonElement>('.instrument-library-stop')!.addEventListener('click', () => stopLibraryPreview());
     const playLibrarySample = async (entry: Awaited<ReturnType<typeof instrumentLibrary.list>>[number], zone: typeof entry.instrument.zones[number], label: string) => {
+      const request = ++libraryPreviewRequest;
+      const previous = libraryPreview;
+      libraryPreview = undefined;
+      if (previous) {
+        try { previous.stop(); } catch { /* The source may already have ended. */ }
+        previous.disconnect();
+      }
+      libraryManager.querySelector<HTMLButtonElement>('.instrument-library-stop')!.disabled = true;
       try {
-        libraryPreview?.stop(); libraryPreview?.disconnect(); libraryPreview = undefined;
         if (!audioReady) throw new Error('Enable audio before previewing instruments.');
+        libraryStatus.textContent = 'Loading preview · ' + entry.instrument.name + '…';
         const asset = await sampleAssets.load(zone.assetId);
+        if (request !== libraryPreviewRequest) return;
         if (!asset) throw new Error('A sample used by this instrument is missing.');
         const context = audioRuntime.requireContext();
         const buffer = await context.decodeAudioData(asset.data.slice(0));
+        if (request !== libraryPreviewRequest) return;
         const source = context.createBufferSource(); source.buffer = buffer; source.connect(masterBus.inputNode);
-        source.start(); libraryPreview = source;
-        source.onended = () => { if (libraryPreview === source) libraryPreview = undefined; };
+        source.onended = () => {
+          if (libraryPreview === source) {
+            libraryPreview = undefined;
+            libraryManager.querySelector<HTMLButtonElement>('.instrument-library-stop')!.disabled = true;
+            libraryStatus.textContent = 'Audition finished.';
+          }
+        };
+        libraryPreview = source;
+        source.start();
+        libraryManager.querySelector<HTMLButtonElement>('.instrument-library-stop')!.disabled = false;
         libraryStatus.textContent = 'Previewing ' + entry.instrument.name + ' · ' + label + '.';
-      } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not preview sample.'; }
+      } catch (error) {
+        if (request === libraryPreviewRequest) {
+          libraryStatus.textContent = error instanceof Error ? error.message : 'Could not preview sample.';
+        }
+      }
     };
     const refreshInstrumentLibrary = async () => {
       try {
