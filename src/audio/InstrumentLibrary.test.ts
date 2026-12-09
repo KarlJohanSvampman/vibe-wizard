@@ -65,6 +65,41 @@ describe('instrument library', () => {
     expect(renamed.instrument.zones[0]?.assetId).toBe('sample-low-e');
   });
 
+  it('preserves collections when tags are edited or an instrument is renamed', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'sample-low-e',
+      name: 'Low E',
+      mimeType: 'audio/wav',
+      data: new ArrayBuffer(8),
+      updatedAt: new Date(0).toISOString(),
+    });
+    const library = new MemoryInstrumentLibrary(assets);
+    await library.save(packageFixture(), ['generated'], ['Ambient', 'Cinematic']);
+
+    const tagsUpdated = await library.save(packageFixture(), ['reviewed']);
+    expect(tagsUpdated.tags).toEqual(['reviewed']);
+    expect(tagsUpdated.collections).toEqual(['Ambient', 'Cinematic']);
+
+    const renamed = await library.rename('guitar-clean-01', 'Film Guitar');
+    expect(renamed.instrument.name).toBe('Film Guitar');
+    expect(renamed.collections).toEqual(['Ambient', 'Cinematic']);
+  });
+
+  it('normalizes and deduplicates collection names', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'sample-low-e',
+      name: 'Low E',
+      mimeType: 'audio/wav',
+      data: new ArrayBuffer(8),
+      updatedAt: new Date(0).toISOString(),
+    });
+    const library = new MemoryInstrumentLibrary(assets);
+    const saved = await library.save(packageFixture(), [], [' Ambient ', 'Ambient', '', 'Cinematic']);
+    expect(saved.collections).toEqual(['Ambient', 'Cinematic']);
+  });
+
   it('does not delete audio assets when a library entry is deleted', async () => {
     const assets = new MemoryAudioAssetStore();
     await assets.save({
