@@ -9,6 +9,10 @@ import type { GuitarController } from './GuitarController.js';
 export class GuitarSpatialAdapter {
   private readonly root = new Group();
   private readonly pads: Mesh[] = [];
+  private readonly padMaterials: MeshBasicMaterial[] = [];
+  private readonly stringMaterials: LineBasicMaterial[] = [];
+  private readonly stringMeshes: Line[] = [];
+  private readonly activeStringUntil = new Array<number>(6).fill(0);
   private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial> = [];
   private readonly ownedGeometries: Array<BoxGeometry | BufferGeometry | ExtrudeGeometry> = [];
   private readonly head = new Vector3();
@@ -69,7 +73,9 @@ export class GuitarSpatialAdapter {
     for (let string = 0; string < 6; string++) {
       const x = (string - 2.5) * 0.018;
       const geometry = new BufferGeometry().setFromPoints([new Vector3(x, -0.12, 0.072), new Vector3(x, 0.79, 0.052)]);
-      const line = new Line(geometry, stringMaterial); this.root.add(line); this.ownedGeometries.push(geometry);
+      const material = new LineBasicMaterial({ color: 0xe4e0d5 });
+      const line = new Line(geometry, material); this.root.add(line); this.ownedGeometries.push(geometry);
+      this.ownedMaterials.push(material); this.stringMaterials.push(material); this.stringMeshes.push(line);
     }
     // Fret wires.
     for (let fret = 1; fret <= 8; fret++) {
@@ -83,7 +89,7 @@ export class GuitarSpatialAdapter {
       const geometry = new BoxGeometry(0.12, 0.055, 0.035);
       const pad = new Mesh(geometry, material);
       pad.position.set((index - 2.5) * 0.14, 1.02, 0.04);
-      this.root.add(pad); this.pads.push(pad); this.ownedGeometries.push(geometry);
+      this.root.add(pad); this.pads.push(pad); this.padMaterials.push(material); this.ownedGeometries.push(geometry);
     }
     // A subtle strum target sits over the sound hole.
     const strumGuide = addBox(0.34, 0.018, 0.012, 0, 0.055, 0.09, trim);
@@ -98,66 +104,96 @@ export class GuitarSpatialAdapter {
     this.root.rotation.set(0, Math.atan2(-this.forward.x, -this.forward.z), 0);
     this.root.updateMatrixWorld(true);
 
-    const left = this.world.input.xr.getPrimaryInputSource('left')?.hand?.get('index-finger-tip');
-    const right = this.world.input.xr.getPrimaryInputSource('right')?.hand?.get('index-finger-tip');
+    // Keep visual feedback alive only briefly so a missed tracking frame cannot
+    // leave a string looking permanently active.
+    for (let index = 0; index < 6; index += 1) {
+      this.stringMaterials[index]!.color.setHex(time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
+    }
+
+    const leftSource = this.world.input.xr.getPrimaryInputSource('left');
+    const rightSource = this.world.input.xr.getPrimaryInputSource('right');
+    const left = leftSource?.hand?.get('index-finger-tip');
+    const right = rightSource?.hand?.get('index-finger-tip');
     const reference = this.world.xrReferenceSpace;
+
+    // Left index finger selects one of the six chord pads. Reset the debounce
+    // when it leaves the pad area, allowing the same chord to be selected again.
+    let leftPoseFound = false;
     if (left && reference) {
       const pose = frame.getPose(left, reference);
       if (pose) {
+        leftPoseFound = true;
         this.leftWorld.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
         this.world.player.updateMatrixWorld(true); this.world.player.localToWorld(this.leftWorld);
         const local = this.root.worldToLocal(this.leftWorld.clone());
-        const onFretboard = Math.abs(local.x) < 0.06 && local.y >= 0.07 && local.y <= 0.79 && local.z > 0.015 && local.z < 0.2;
-        if (onFretboard) {
-          const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
-          const normalized = Math.max(0, Math.min(1, (0.79 - local.y) / 0.72));
-          const fret = Math.max(0, Math.min(8, Math.round(-12 * Math.log2(Math.max(0.01, 1 - normalized * (1 - Math.pow(2, -8 / 12)))))));
-          if (this.guitar.getFret(stringIndex) !== fret) {
-            this.guitar.setFret(stringIndex, fret);
-            this.onStrum?.('Fret ' + fret + ' · string ' + (stringIndex + 1));
-          }
-        } else {
-          let nearest = -1, distance = 0.085;
-          this.pads.forEach((pad, index) => { const d = pad.position.distanceTo(local); if (d < distance) { distance = d; nearest = index; } });
-          if (nearest >= 0 && nearest !== this.lastChordIndex) {
+        let nearest = -1, distance = 0.105;
+        this.pads.forEach((pad, index) => {
+          const d = pad.position.distanceTo(local);
+          if (d < distance) { distance = d; nearest = index; }
+        });
+        if (nearest >= 0) {
+          if (nearest !== this.lastChordIndex) {
             this.lastChordIndex = nearest;
             this.guitar.holdFret(nearest);
-            this.pads.forEach((pad, index) => (pad.material as MeshBasicMaterial).color.setHex(index === nearest ? 0xffb347 : 0x66558a));
+            this.onStrum?.('Selected ' + this.guitar.selectedChord.name);
           }
+        } else {
+          this.lastChordIndex = -1;
         }
       }
     }
-    if (right && reference) {
-      const pose = frame.getPose(right, reference);
-      if (pose) {
-        this.rightWorld.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
-        this.world.player.updateMatrixWorld(true); this.world.player.localToWorld(this.rightWorld);
-        const local = this.root.worldToLocal(this.rightWorld.clone());
-        // Only count a swipe through the string plane, not arbitrary hand movement around the room.
-        const inStrumArea = Math.abs(local.x) < 0.25 && local.y > -0.15 && local.y < 0.85 && local.z > 0.015 && local.z < 0.28;
-        if (!inStrumArea) { this.previousRight = undefined; return; }
-        if (this.previousRight) {
-          const delta = local.distanceTo(this.previousRight);
-          const elapsed = time - this.previousTime;
-          const handSpeed = elapsed > 0 ? delta / elapsed : 0;
-          // Convert metres/second into a playable velocity range; fast gestures reach full velocity.
-          const velocity = Math.min(1, Math.max(0.08, handSpeed / 1.8));
-          const dx = local.x - this.previousRight.x;
-          const dy = local.y - this.previousRight.y;
-          const dz = local.z - this.previousRight.z;
-          if (delta > 0.035 && elapsed > 0 && elapsed < 0.22 && Math.abs(dx) > Math.abs(dy) * 0.7) {
-            const played = this.guitar.strum(this.guitar.selectedChord, velocity, time, dy >= 0 ? 'down' : 'up');
-            this.onStrum?.((dy >= 0 ? 'Down' : 'Up') + ' strum · ' + this.guitar.selectedChord.name + ' · ' + played.length + ' strings');
-            this.previousRight = undefined;
-          } else if (Math.abs(dz) > 0.025 && Math.abs(dx) < 0.025 && Math.abs(dy) < 0.08 && local.y > -0.12 && local.y < 0.79) {
-            const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
-            const pitch = this.guitar.pluckString(stringIndex, velocity, time);
-            if (pitch !== undefined) this.onStrum?.('Plucked string ' + (stringIndex + 1) + ' · MIDI ' + pitch);
-            this.previousRight = undefined;
-          } else this.previousRight.copy(local);
-        } else this.previousRight = local.clone();
-        if (this.previousRight) this.previousTime = time;
+    if (!leftPoseFound) this.lastChordIndex = -1;
+
+    // Right hand strums across the six-string axis (local X). A downstroke
+    // travels from the low-E side to the high-E side; an upstroke reverses it.
+    if (!right || !reference) { this.previousRight = undefined; return; }
+    const pose = frame.getPose(right, reference);
+    if (!pose) { this.previousRight = undefined; return; }
+    this.rightWorld.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
+    this.world.player.updateMatrixWorld(true); this.world.player.localToWorld(this.rightWorld);
+    const local = this.root.worldToLocal(this.rightWorld.clone());
+    const inPlayArea = Math.abs(local.x) < 0.27 && local.y > -0.16 && local.y < 0.88 && local.z > -0.015 && local.z < 0.30;
+    if (!inPlayArea) { this.previousRight = undefined; return; }
+
+    if (!this.previousRight) {
+      this.previousRight = local.clone();
+      this.previousTime = time;
+      return;
+    }
+
+    const delta = local.distanceTo(this.previousRight);
+    const elapsed = time - this.previousTime;
+    const dx = local.x - this.previousRight.x;
+    const dy = local.y - this.previousRight.y;
+    const dz = local.z - this.previousRight.z;
+    const handSpeed = elapsed > 0 ? delta / elapsed : 0;
+    const velocity = Math.min(1, Math.max(0.08, handSpeed / 1.8));
+
+    if (elapsed > 0 && elapsed < 0.22 && delta > 0.035 && Math.abs(dx) > Math.max(0.025, Math.abs(dy) * 0.7) && Math.abs(dx) > Math.abs(dz) * 0.7) {
+      const direction = dx >= 0 ? 'down' : 'up';
+      const played = this.guitar.strum(this.guitar.selectedChord, velocity, time, direction);
+      // Highlight only strings that actually sound; muted strings stay dim.
+      const chord = this.guitar.selectedChord;
+      for (let index = 0; index < 6; index += 1) {
+        if (chord.stringNotes[index] !== null) this.activeStringUntil[index] = time + 0.16;
       }
-    } else this.previousRight = undefined;
+      this.onStrum?.((direction === 'down' ? 'Down' : 'Up') + ' strum · ' + chord.name + ' · ' + played.length + ' strings');
+      this.previousRight = undefined;
+    } else if (elapsed > 0 && elapsed < 0.22 && Math.abs(dz) > 0.025 && Math.abs(dx) < 0.025 && Math.abs(dy) < 0.08 && local.y > -0.12 && local.y < 0.79) {
+      const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
+      // Require the fingertip to be close to the actual string line.
+      const stringX = (stringIndex - 2.5) * 0.018;
+      if (Math.abs(local.x - stringX) < 0.014) {
+        const pitch = this.guitar.pluckString(stringIndex, velocity, time);
+        if (pitch !== undefined) {
+          this.activeStringUntil[stringIndex] = time + 0.16;
+          this.onStrum?.('Plucked string ' + (stringIndex + 1) + ' · MIDI ' + pitch);
+        }
+      }
+      this.previousRight = undefined;
+    } else {
+      this.previousRight.copy(local);
+      this.previousTime = time;
+    }
   }
 }
