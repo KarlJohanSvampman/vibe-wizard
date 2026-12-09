@@ -141,6 +141,10 @@ export class GuitarSpatialAdapter {
       }
     }
     if (!leftPoseFound) this.lastChordIndex = -1;
+    this.pads.forEach((pad, index) => {
+      (pad.material as MeshBasicMaterial).color.setHex(index === this.guitar.selectedButton ? 0xffb347 : 0x66558a);
+      pad.scale.set(1, index === this.guitar.selectedButton ? 1.22 : 1, 1);
+    });
 
     // Right hand strums across the six-string axis (local X). A downstroke
     // travels from the low-E side to the high-E side; an upstroke reverses it.
