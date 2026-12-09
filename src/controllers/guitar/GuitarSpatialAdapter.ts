@@ -9,9 +9,7 @@ import type { GuitarController } from './GuitarController.js';
 export class GuitarSpatialAdapter {
   private readonly root = new Group();
   private readonly pads: Mesh[] = [];
-  private readonly padMaterials: MeshBasicMaterial[] = [];
   private readonly stringMaterials: LineBasicMaterial[] = [];
-  private readonly stringMeshes: Line[] = [];
   private readonly activeStringUntil = new Array<number>(6).fill(0);
   private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial> = [];
   private readonly ownedGeometries: Array<BoxGeometry | BufferGeometry | ExtrudeGeometry> = [];
@@ -75,7 +73,7 @@ export class GuitarSpatialAdapter {
       const geometry = new BufferGeometry().setFromPoints([new Vector3(x, -0.12, 0.072), new Vector3(x, 0.79, 0.052)]);
       const material = new LineBasicMaterial({ color: 0xe4e0d5 });
       const line = new Line(geometry, material); this.root.add(line); this.ownedGeometries.push(geometry);
-      this.ownedMaterials.push(material); this.stringMaterials.push(material); this.stringMeshes.push(line);
+      this.ownedMaterials.push(material); this.stringMaterials.push(material);
     }
     // Fret wires.
     for (let fret = 1; fret <= 8; fret++) {
@@ -89,7 +87,7 @@ export class GuitarSpatialAdapter {
       const geometry = new BoxGeometry(0.12, 0.055, 0.035);
       const pad = new Mesh(geometry, material);
       pad.position.set((index - 2.5) * 0.14, 1.02, 0.04);
-      this.root.add(pad); this.pads.push(pad); this.padMaterials.push(material); this.ownedGeometries.push(geometry);
+      this.root.add(pad); this.pads.push(pad); this.ownedGeometries.push(geometry);
     }
     // A subtle strum target sits over the sound hole.
     const strumGuide = addBox(0.34, 0.018, 0.012, 0, 0.055, 0.09, trim);
