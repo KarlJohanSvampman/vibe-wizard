@@ -900,6 +900,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           <option value="">All families</option><option value="keyboard">Keyboard</option><option value="drum-pad">Drum kits</option><option value="fretted">Fretted</option><option value="wind">Wind</option><option value="bowed-string">Bowed strings</option>
         </select>
         <select class="instrument-library-collection" aria-label="Filter by collection"><option value="">All collections</option></select>
+        <select class="instrument-library-sort" aria-label="Sort saved instruments">
+          <option value="name">Name · A–Z</option><option value="newest">Recently added</option><option value="updated">Recently updated</option><option value="family">Instrument family</option>
+        </select>
+        <button class="transport-button instrument-library-manage-collections" type="button">Manage collections</button>
         <button class="transport-button instrument-library-stop" type="button" disabled>■ Stop audition</button>
         <button class="transport-button instrument-library-refresh" type="button">Refresh</button>
       </div>
@@ -910,6 +914,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const librarySearch = libraryManager.querySelector<HTMLInputElement>('.instrument-library-search')!;
     const libraryFamily = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-family')!;
     const libraryCollection = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-collection')!;
+    const librarySort = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-sort')!;
     const libraryList = libraryManager.querySelector<HTMLDivElement>('.instrument-library-list')!;
     const libraryStatus = libraryManager.querySelector<HTMLParagraphElement>('.instrument-library-status')!;
     let libraryEntries: Awaited<ReturnType<typeof instrumentLibrary.list>> = [];
@@ -973,7 +978,13 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         if (collectionNames.includes(previousCollection)) libraryCollection.value = previousCollection;
         const selectedCollection = libraryCollection.value;
         const query = librarySearch.value.trim().toLocaleLowerCase();
-        const filtered = libraryEntries.filter(entry =>
+        const sorted = [...libraryEntries].sort((a, b) => {
+          if (librarySort.value === 'newest') return b.savedAt.localeCompare(a.savedAt) || a.instrument.name.localeCompare(b.instrument.name);
+          if (librarySort.value === 'updated') return b.updatedAt.localeCompare(a.updatedAt) || a.instrument.name.localeCompare(b.instrument.name);
+          if (librarySort.value === 'family') return a.instrument.family.localeCompare(b.instrument.family) || a.instrument.name.localeCompare(b.instrument.name);
+          return a.instrument.name.localeCompare(b.instrument.name);
+        });
+        const filtered = sorted.filter(entry =>
           (!selectedCollection || (entry.collections ?? []).includes(selectedCollection)) &&
           (!query ||
             entry.instrument.name.toLocaleLowerCase().includes(query) ||
@@ -1107,6 +1118,58 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     librarySearch.addEventListener('input', () => { void refreshInstrumentLibrary(); });
     libraryFamily.addEventListener('change', () => { void refreshInstrumentLibrary(); });
     libraryCollection.addEventListener('change', () => { void refreshInstrumentLibrary(); });
+    librarySort.addEventListener('change', () => { void refreshInstrumentLibrary(); });
+    libraryManager.querySelector<HTMLButtonElement>('.instrument-library-manage-collections')!.addEventListener('click', () => {
+      void (async () => {
+        try {
+          const allEntries = await instrumentLibrary.list();
+          const names = [...new Set(allEntries.flatMap(entry => entry.collections ?? []))].sort((a, b) => a.localeCompare(b));
+          if (!names.length) {
+            libraryStatus.textContent = 'No collections yet. Use the Collections button on an instrument to add one.';
+            return;
+          }
+          const action = window.prompt('Manage collections: enter R to rename or D to delete.\n\n' + names.map(name => '• ' + name).join('\n'), 'R');
+          if (action === null) return;
+          const normalizedAction = action.trim().toLocaleLowerCase();
+          if (normalizedAction !== 'r' && normalizedAction !== 'd') {
+            libraryStatus.textContent = 'Choose R to rename or D to delete a collection.';
+            return;
+          }
+          const selected = window.prompt('Enter the exact collection name:\n\n' + names.join('\n'));
+          if (selected === null) return;
+          const oldName = names.find(name => name.toLocaleLowerCase() === selected.trim().toLocaleLowerCase());
+          if (!oldName) {
+            libraryStatus.textContent = 'Collection not found.';
+            return;
+          }
+          const members = allEntries.filter(entry => (entry.collections ?? []).includes(oldName));
+          if (normalizedAction === 'r') {
+            const nextName = window.prompt('Rename "' + oldName + '" to:', oldName);
+            if (nextName === null) return;
+            const cleanName = nextName.trim();
+            if (!cleanName || cleanName.length > 60) throw new Error('Collection names must contain 1–60 characters.');
+            if (names.some(name => name.toLocaleLowerCase() === cleanName.toLocaleLowerCase() && name !== oldName)) {
+              throw new Error('A collection with that name already exists.');
+            }
+            await Promise.all(members.map(entry => instrumentLibrary.save(
+              entry.instrument, entry.tags,
+              (entry.collections ?? []).map(name => name === oldName ? cleanName : name),
+            )));
+            libraryStatus.textContent = 'Renamed collection "' + oldName + '" to "' + cleanName + '".';
+          } else {
+            if (!window.confirm('Remove collection "' + oldName + '" from ' + members.length + ' instrument(s)? The instruments and their samples will be kept.')) return;
+            await Promise.all(members.map(entry => instrumentLibrary.save(
+              entry.instrument, entry.tags,
+              (entry.collections ?? []).filter(name => name !== oldName),
+            )));
+            libraryStatus.textContent = 'Deleted collection "' + oldName + '". Instruments and samples were kept.';
+          }
+          await refreshInstrumentLibrary();
+        } catch (error) {
+          libraryStatus.textContent = error instanceof Error ? error.message : 'Could not manage collections.';
+        }
+      })();
+    });
     libraryManager.querySelector('.instrument-library-refresh')!.addEventListener('click', () => { void refreshInstrumentLibrary(); });
     void refreshInstrumentLibrary();
     take<HTMLElement>('#sampler-editor', instrumentPane);
