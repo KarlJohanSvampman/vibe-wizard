@@ -6,7 +6,7 @@
  */
 export type InstrumentFamily = 'keyboard' | 'drum-pad' | 'fretted' | 'wind' | 'bowed-string';
 export type ControllerLayout = 'piano-keys' | 'drum-pads' | 'guitar-fretboard' | 'wind-controller' | 'bowed-fretboard';
-export type InstrumentArticulation = 'sustain' | 'one-shot' | 'pluck' | 'bow' | 'breath';
+export type InstrumentArticulation = 'attack' | 'sustain' | 'one-shot' | 'pluck' | 'bow' | 'breath';
 
 export interface InstrumentSampleZone {
   readonly id: string;
