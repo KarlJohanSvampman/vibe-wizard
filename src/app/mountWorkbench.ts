@@ -10,6 +10,7 @@ import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
 import { createInstrumentLibrary } from '../audio/InstrumentLibrary.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
+import { generateBeatPattern, type BeatStyle } from '../audio/BeatPatternGeneration.js';
 import { generateKeyboardInstrument } from '../audio/KeyboardInstrumentGeneration.js';
 import { generateFrettedInstrument } from '../audio/FrettedInstrumentGeneration.js';
 import { DEFAULT_DRUM_PADS } from '../audio/DrumKitPreset.js';
@@ -2067,6 +2068,49 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           const builder = document.createElement('section');
           builder.className = 'drum-kit-builder';
           const builderTitle = document.createElement('h4'); builderTitle.textContent = '✧ Generate a complete kit';
+          const groovePanel = document.createElement('div');
+          groovePanel.className = 'drum-groove-generator';
+          const grooveTitle = document.createElement('h4'); grooveTitle.textContent = '✦ Generate an editable groove';
+          const grooveControls = document.createElement('div'); grooveControls.className = 'instrument-library-picker';
+          const grooveStyle = document.createElement('select'); grooveStyle.setAttribute('aria-label', 'Beat style');
+          for (const [value, label] of [['hip-hop', 'Hip-hop'], ['house', 'House'], ['techno', 'Techno'], ['breakbeat', 'Breakbeat'], ['funk', 'Funk']] as const) {
+            const option = document.createElement('option'); option.value = value; option.textContent = label; grooveStyle.append(option);
+          }
+          const grooveBars = document.createElement('select'); grooveBars.setAttribute('aria-label', 'Beat length');
+          for (const bars of [1, 2, 4, 8]) { const option = document.createElement('option'); option.value = String(bars); option.textContent = bars + (bars === 1 ? ' bar' : ' bars'); if (bars === 4) option.selected = true; grooveBars.append(option); }
+          const grooveComplexity = document.createElement('select'); grooveComplexity.setAttribute('aria-label', 'Beat complexity');
+          for (const [value, label] of [['0', 'Sparse'], ['1', 'Balanced'], ['2', 'Busy + fills']] as const) { const option = document.createElement('option'); option.value = value; option.textContent = label; if (value === '1') option.selected = true; grooveComplexity.append(option); }
+          const grooveSwing = document.createElement('select'); grooveSwing.setAttribute('aria-label', 'Beat swing');
+          for (const [value, label] of [['0', 'Straight'], ['0.2', 'Light swing'], ['0.4', 'Shuffle']] as const) { const option = document.createElement('option'); option.value = value; option.textContent = label; grooveSwing.append(option); }
+          const grooveGenerate = document.createElement('button'); grooveGenerate.type = 'button'; grooveGenerate.className = 'transport-button'; grooveGenerate.textContent = 'Generate groove';
+          const grooveStatus = document.createElement('p'); grooveStatus.className = 'ai-generation-status'; grooveStatus.setAttribute('role', 'status');
+          grooveStatus.textContent = 'Creates a MIDI-style drum clip on this track. Every kick, snare and hat remains individually editable in the piano roll.';
+          grooveGenerate.addEventListener('click', () => {
+            if (recorder.isRecording || anyTransportPlaying() || generationAbortController) { grooveStatus.textContent = 'Stop recording, playback or generation before creating a groove.'; return; }
+            try {
+              const beforeEdit = project;
+              const generated = generateBeatPattern({
+                id: 'beat-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)),
+                sourceId: selectedTrack.instrumentModuleId,
+                bpm: project.tempoBpm,
+                bars: Number(grooveBars.value),
+                style: grooveStyle.value as BeatStyle,
+                complexity: Number(grooveComplexity.value) as 0 | 1 | 2,
+                swing: Number(grooveSwing.value),
+                seed: Math.floor(Math.random() * 0x7fffffff),
+              });
+              project = addRecordingToProject(project, selectedTrack.id, generated.clip);
+              projectHistory.commit(beforeEdit, project);
+              void persistProject().then(() => {
+                updateProjectUi();
+                grooveStatus.textContent = 'Created ' + generated.steps.length + ' editable drum hits across ' + grooveBars.value + ' bars at ' + project.tempoBpm + ' BPM. Open the piano roll to edit individual hits.';
+              }).catch(error => { grooveStatus.textContent = error instanceof Error ? error.message : 'Could not save generated groove.'; });
+            } catch (error) {
+              grooveStatus.textContent = error instanceof Error ? error.message : 'Could not generate groove.';
+            }
+          });
+          grooveControls.append(grooveStyle, grooveBars, grooveComplexity, grooveSwing, grooveGenerate);
+          groovePanel.append(grooveTitle, grooveControls, grooveStatus);
           const promptLabel = document.createElement('label');
           promptLabel.className = 'instrument-control';
           const promptCaption = document.createElement('span'); promptCaption.textContent = 'KIT STYLE';
