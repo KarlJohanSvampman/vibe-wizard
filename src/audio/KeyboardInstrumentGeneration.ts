@@ -11,7 +11,8 @@ export interface KeyboardInstrumentGenerationOptions {
   readonly id: string;
   readonly name: string;
   readonly prompt: string;
-  readonly durationSeconds?: number;\n  readonly velocityLayers?: number;
+  readonly durationSeconds?: number;
+  readonly velocityLayers?: number;
 }
 export interface KeyboardInstrumentProgress { readonly completed: number; readonly total: number; readonly message: string; }
 export interface GeneratedKeyboardInstrument {
@@ -29,7 +30,8 @@ export async function generateKeyboardInstrument(
 ): Promise<GeneratedKeyboardInstrument> {
   const name = options.name.trim();
   if (!name || name.length > 120) throw new Error('Instrument name must contain 1–120 characters.');
-  const velocityLayers = options.velocityLayers ?? 3;\n  const plan = createInstrumentGenerationPlan({ family: 'keyboard', noteMin: 36, noteMax: 95, velocityLayers, prompt: options.prompt });
+  const velocityLayers = options.velocityLayers ?? 3;
+  const plan = createInstrumentGenerationPlan({ family: 'keyboard', noteMin: 36, noteMax: 95, velocityLayers, prompt: options.prompt });
   const durationSeconds = options.durationSeconds ?? 5;
   if (!Number.isFinite(durationSeconds) || durationSeconds < 2 || durationSeconds > 20) throw new Error('Keyboard sample duration must be between 2 and 20 seconds.');
   const assets: AudioSampleAsset[] = [];
