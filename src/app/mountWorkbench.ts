@@ -220,7 +220,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       const mapped = await Promise.all(zones.map(async zone => {
         const asset = await sampleAssets.load(zone.assetId);
         if (!asset) throw new Error('Missing keyboard sample asset for MIDI note ' + zone.rootNote + '.');
-        return { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: asset.data };
+        return { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, data: asset.data };
       }));
       await resources.instrument.loadKeyboardSamples(mapped);
     }
