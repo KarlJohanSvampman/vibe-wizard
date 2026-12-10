@@ -1404,6 +1404,11 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 
 .drum-kit-builder { display: grid; gap: 10px; margin-top: 18px; padding: 14px; border: 1px solid rgba(177, 147, 235, 0.22); border-radius: 14px; background: rgba(91, 67, 132, 0.12); }
 .drum-kit-builder h4 { margin: 0; font-size: 0.92rem; }
+.drum-groove-generator { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(112, 208, 190, 0.24); border-radius: 10px; background: rgba(31, 111, 101, 0.1); }
+.drum-groove-generator h4 { margin: 0; font-size: 0.88rem; }
+.drum-groove-generator .instrument-library-picker { display: flex; flex-wrap: wrap; gap: 7px; }
+.drum-groove-generator select { min-width: 105px; max-width: 100%; padding: 8px; border: 1px solid rgba(200, 183, 238, 0.2); border-radius: 8px; color: inherit; background: #171522; font: inherit; }
+.drum-groove-generator .ai-generation-status { margin: 0; }
 .drum-kit-builder textarea { width: 100%; min-height: 64px; resize: vertical; padding: 10px; border: 1px solid rgba(200, 183, 238, 0.2); border-radius: 9px; color: inherit; background: rgba(7, 7, 13, 0.7); font: inherit; }
 .drum-kit-builder .transport-button { justify-self: start; }
 
