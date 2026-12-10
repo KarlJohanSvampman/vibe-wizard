@@ -16,16 +16,16 @@ function fakeProvider(failAt?: number): AudioGenerationProvider {
 }
 
 describe('keyboard instrument generation', () => {
-  it('creates five anchor notes with three velocity layers across the keyboard range', async () => {
+  it('creates ten closely spaced anchor notes with three velocity layers across the keyboard range', async () => {
     const store = new MemoryAudioAssetStore();
     const result = await generateKeyboardInstrument(fakeProvider(), store, { id: 'keys-1', name: 'Felt piano', prompt: 'Warm felt piano with soft attack' });
-    expect(KEYBOARD_SAMPLE_ROOT_NOTES).toEqual([36, 48, 60, 72, 84]);
-    expect(result.instrument.zones).toHaveLength(15);
-    expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1)).toMatchObject({ rootNote: 60, lowNote: 54, highNote: 65, highVelocity: 42, articulation: 'sustain' });
+    expect(KEYBOARD_SAMPLE_ROOT_NOTES).toEqual([36, 42, 48, 54, 60, 66, 72, 78, 84, 90]);
+    expect(result.instrument.zones).toHaveLength(30);
+    expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1)).toMatchObject({ rootNote: 60, lowNote: 57, highNote: 62, highVelocity: 42, articulation: 'sustain' });
     expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(3);
     expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 85)?.highVelocity).toBe(127);
-    expect(result.assets).toHaveLength(15);
-    expect(await store.list()).toHaveLength(15);
+    expect(result.assets).toHaveLength(30);
+    expect(await store.list()).toHaveLength(30);
   });
   it('cleans up saved samples if a later note fails', async () => {
     const store = new MemoryAudioAssetStore();

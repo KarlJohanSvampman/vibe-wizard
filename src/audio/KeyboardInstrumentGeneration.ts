@@ -3,7 +3,7 @@ import type { AudioAssetStore, AudioSampleAsset } from './AudioAssetStore.js';
 import type { InstrumentPackage, InstrumentSampleZone } from './InstrumentPackage.js';
 import { createInstrumentGenerationPlan, validateInstrumentPackage } from './InstrumentPackage.js';
 
-export const KEYBOARD_SAMPLE_ROOT_NOTES = [36, 48, 60, 72, 84] as const;
+export const KEYBOARD_SAMPLE_ROOT_NOTES = [36, 42, 48, 54, 60, 66, 72, 78, 84, 90] as const;
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export function midiNoteName(note: number): string { return NOTE_NAMES[note % 12]! + (Math.floor(note / 12) - 1); }
 
@@ -20,7 +20,7 @@ export interface GeneratedKeyboardInstrument {
   readonly assets: readonly AudioSampleAsset[];
 }
 
-/** Generate five anchor pitches at each requested velocity layer and map the keyboard range between them. */
+/** Generate closely spaced anchor pitches at each requested velocity layer to minimize transposition. */
 export async function generateKeyboardInstrument(
   provider: AudioGenerationProvider,
   store: AudioAssetStore,
@@ -38,7 +38,7 @@ export async function generateKeyboardInstrument(
   const assets: AudioSampleAsset[] = [];
   try {
     const roots = KEYBOARD_SAMPLE_ROOT_NOTES;
-    const boundaries = [36, 42, 54, 66, 78, 96];
+    const boundaries = [36, ...roots.slice(0, -1).map((root, index) => Math.floor((root + roots[index + 1]!) / 2) + 1), 96];
     const velocityBands = velocityLayers === 1 ? [[1, 127]] : velocityLayers === 2 ? [[1, 63], [64, 127]] : [[1, 42], [43, 84], [85, 127]];
     const zones: InstrumentSampleZone[] = [];
     const total = roots.length * velocityBands.length;
