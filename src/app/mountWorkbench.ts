@@ -1062,8 +1062,13 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               if (saved.instrument.family === 'drum-pad' && target.instrumentType !== 'drums') throw new Error('Drum kits require a Drum Kit track.');
               const mapping: Record<string, string> = {};
               for (const zone of saved.instrument.zones) mapping[String(zone.rootNote)] = zone.assetId;
-              const patch = saved.instrument.family === 'keyboard' ? { keyboardSampleAssetIds: mapping } :
-                saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping } : { frettedSampleAssetIds: mapping };
+              const patch = saved.instrument.family === 'keyboard' ? {
+                keyboardSampleAssetIds: mapping,
+                keyboardSampleZones: saved.instrument.zones.map(zone => ({
+                  rootNote: zone.rootNote, assetId: zone.assetId,
+                  lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity,
+                })),
+              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping } : { frettedSampleAssetIds: mapping };
               const beforeEdit = project;
               project = updateProjectTrack(project, target.id, patch);
               projectHistory.commit(beforeEdit, project);
@@ -1076,9 +1081,9 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                   if (!asset) throw new Error('Missing saved sample: ' + zone.assetId);
                   return saved.instrument.family === 'drum-pad'
                     ? { pitch: zone.rootNote, data: asset.data }
-                    : { rootNote: zone.rootNote, data: asset.data };
+                    : { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: asset.data };
                 }));
-                if (saved.instrument.family === 'keyboard') await resources.instrument.loadKeyboardSamples(mapped as Array<{rootNote:number;data:ArrayBuffer}>);
+                if (saved.instrument.family === 'keyboard') await resources.instrument.loadKeyboardSamples(mapped as Array<{rootNote:number;lowVelocity:number;highVelocity:number;data:ArrayBuffer}>);
                 else if (saved.instrument.family === 'drum-pad') await resources.instrument.loadDrumKitSamples(mapped as Array<{pitch:number;data:ArrayBuffer}>);
                 else await resources.instrument.loadFrettedSamples(mapped as Array<{rootNote:number;data:ArrayBuffer}>);
               }
