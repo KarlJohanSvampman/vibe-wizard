@@ -52,7 +52,8 @@ export interface ProjectTrack {
   /** Per-MIDI-note asset references for a generated drum kit. */
   readonly drumKitAssetIds?: Readonly<Record<string, string>>;
   /** Root-note MIDI mappings for a generated sampled keyboard instrument. */
-  readonly keyboardSampleAssetIds?: Readonly<Record<string, string>>;\n  readonly keyboardSampleZones?: readonly { readonly rootNote: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number }[];
+  readonly keyboardSampleAssetIds?: Readonly<Record<string, string>>;
+  readonly keyboardSampleZones?: readonly { readonly rootNote: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number }[];
   /** Open-string sample mappings for a generated fretted instrument. */
   readonly frettedSampleAssetIds?: Readonly<Record<string, string>>;
   readonly order: number;
