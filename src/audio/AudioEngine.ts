@@ -4,6 +4,7 @@ import type { RackModule } from '../rack/types.js';
 import { AudioRuntime } from './AudioRuntime.js';
 import type { InstrumentType } from './InstrumentTypes.js';
 import { defaultPolyphony, selectVoiceToSteal, voiceKey } from './VoiceManagement.js';
+import { detectSustainLoop } from './SustainLoop.js';
 
 export interface SamplerPlaybackSettings {
   readonly startPosition: number;
@@ -64,7 +65,7 @@ export class AudioEngine implements RackModule {
   private synthResonance = 0.7;
   private sampleBuffer: AudioBuffer | undefined;
   private readonly drumSampleBuffers = new Map<number, AudioBuffer>();
-  private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; buffer: AudioBuffer }[]>();
+  private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
   private readonly frettedSampleBuffers = new Map<number, AudioBuffer>();
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
@@ -174,14 +175,19 @@ export class AudioEngine implements RackModule {
   }
 
   clearDrumKitSamples(): void { this.drumSampleBuffers.clear(); }
-  async loadKeyboardSamples(samples: readonly { rootNote: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number }[]): Promise<void> {
+  async loadKeyboardSamples(samples: readonly { rootNote: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; loopStartSeconds?: number; loopEndSeconds?: number }[]): Promise<void> {
     if (this.instrumentType !== 'piano') throw new Error('Keyboard samples can only be loaded into a piano instrument.');
     const context = this.runtime.requireContext();
     const decoded = await Promise.all(samples.map(async item => {
       if (!Number.isInteger(item.rootNote) || item.rootNote < 0 || item.rootNote > 127) throw new Error('Keyboard sample root note must be between 0 and 127.');
       const lowVelocity = item.lowVelocity ?? 1, highVelocity = item.highVelocity ?? 127;
       if (!Number.isInteger(lowVelocity) || !Number.isInteger(highVelocity) || lowVelocity < 1 || highVelocity > 127 || lowVelocity > highVelocity) throw new Error('Keyboard sample velocity range must be between 1 and 127.');
-      return { rootNote: item.rootNote, lowVelocity, highVelocity, buffer: await context.decodeAudioData(item.data.slice(0)) };
+      const buffer = await context.decodeAudioData(item.data.slice(0));
+      const detected = detectSustainLoop(buffer.getChannelData(0), buffer.sampleRate);
+      const supplied = item.loopStartSeconds !== undefined && item.loopEndSeconds !== undefined && item.loopStartSeconds >= 0 && item.loopEndSeconds > item.loopStartSeconds && item.loopEndSeconds <= buffer.duration;
+      return { rootNote: item.rootNote, lowVelocity, highVelocity, buffer,
+        loopStart: supplied ? item.loopStartSeconds : detected?.startSeconds,
+        loopEnd: supplied ? item.loopEndSeconds : detected?.endSeconds };
     }));
     this.keyboardSampleBuffers.clear();
     for (const item of decoded) { const layers = this.keyboardSampleBuffers.get(item.rootNote) ?? []; layers.push(item); this.keyboardSampleBuffers.set(item.rootNote, layers); }
@@ -325,7 +331,10 @@ export class AudioEngine implements RackModule {
       const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
       const layer = nearest[1].find(item => velocityMidi >= item.lowVelocity && velocityMidi <= item.highVelocity)
         ?? nearest[1].sort((a, b) => Math.abs((a.lowVelocity + a.highVelocity) / 2 - velocityMidi) - Math.abs((b.lowVelocity + b.highVelocity) / 2 - velocityMidi))[0]!;
-      const sample = context.createBufferSource(); sample.buffer = layer.buffer; sample.loop = true; sample.loopStart = layer.buffer.duration * 0.22; sample.loopEnd = layer.buffer.duration * 0.88;
+      const sample = context.createBufferSource(); sample.buffer = layer.buffer;
+      if (layer.loopStart !== undefined && layer.loopEnd !== undefined) {
+        sample.loop = true; sample.loopStart = layer.loopStart; sample.loopEnd = layer.loopEnd;
+      }
       sample.playbackRate.setValueAtTime(midiToFrequency(pitch) / midiToFrequency(nearest[0]), startTime);
       sample.connect(envelope); sources.push(sample); nodes.push(sample);
       pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
