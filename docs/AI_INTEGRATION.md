@@ -211,3 +211,9 @@ Drum instrument tracks now expose a kit-style prompt builder in the Instrument e
 ### Prompt-to-Keyboard-Instrument
 
 The piano instrument editor can generate a sampled keyboard instrument from a name and style prompt. The workflow requests five isolated sustained notes (C2, C3, C4, C5, C6), stores each generated sample in the audio asset library, and maps the root notes across MIDI 36–95. The project track persists the root-note-to-asset-ID mapping; on reload, the shared AudioEngine decodes the samples and selects the nearest root note, transposing it to the played pitch. Sample playback uses a sustain loop region and responds to note-off. The built-in synthesized piano remains the fallback when no generated keyboard samples are assigned.
+
+### AI-generated editable drum grooves
+
+The drum-track editor can ask the configured audio-generation provider for a drum-only loop at the current project tempo. The requested duration follows the selected 1, 2, 4 or 8 bars and must remain within the gateway's 30-second limit. The browser decodes the returned audio locally, detects transient regions, and uses spectral/decay heuristics to suggest kick, snare, hi-hat or percussion MIDI pitches.
+
+The generated audio loop is retained as a separate provenance-tagged sample-library asset. A second, editable MIDI-style clip is placed on the selected drum track. This is an approximate transcription, not guaranteed source separation or authoritative instrument recognition: dense, layered or reverberant loops can be misclassified, and the user should review and edit the notes in the piano roll. The original generated audio remains available for audition/reference even when the transcription is edited.
