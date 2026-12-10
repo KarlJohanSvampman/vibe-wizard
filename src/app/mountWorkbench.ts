@@ -2185,7 +2185,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             await persistProject(); status.textContent = 'Loaded saved drum kit: ' + entry.instrument.name; updateProjectUi();
           } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved drum kit.'; } })(); });
           libraryRow.append(librarySelect, libraryLoad);
-builder.append(builderTitle, promptLabel, generate, libraryRow, status);
+builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, status);
           instrumentEditor.append(builder);
         }
         if (selectedTrack.instrumentType === 'piano') {
