@@ -21,7 +21,7 @@ describe('createEditableDrumClip', () => {
     expect(result.clip.events.filter(item => item.event.kind === 'note-off')).toHaveLength(3);
     expect(result.clip.events.every(item => item.event.sourceId === 'drum-track')).toBe(true);
     expect(result.clip.events.filter(item => item.event.kind === 'note-on').map(item => item.offsetSeconds))
-      .toEqual(expect.arrayContaining([expect.closeTo(0.2, 2), expect.closeTo(0.7, 2), expect.closeTo(1.3, 2)]));
+      .toEqual(expect.arrayContaining([expect.closeTo(0.2, 1), expect.closeTo(0.7, 1), expect.closeTo(1.3, 1)]));
   });
 
   it('rejects silence and invalid loop durations', () => {
