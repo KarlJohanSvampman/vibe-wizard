@@ -10,10 +10,10 @@ export function detectSustainLoop(
 ): SustainLoopPoints | undefined {
   if (sampleRate <= 0 || channel.length < sampleRate) return undefined;
   const duration = channel.length / sampleRate;
-  const windowSize = Math.max(32, Math.floor(sampleRate * 0.025));
+  const windowSize = Math.max(32, Math.floor(sampleRate * 0.015));
   const minLoop = Math.floor(sampleRate * 0.25);
   const maxLoop = Math.floor(sampleRate * Math.min(1.2, duration * 0.45));
-  const step = Math.max(1, Math.floor(sampleRate * 0.02));
+  const step = Math.max(1, Math.floor(sampleRate * 0.04));
   let best: { start: number; end: number; score: number } | undefined;
 
   const rms = (start: number): number => {
