@@ -2090,7 +2090,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             const bars = Number(aiGrooveBars.value);
             const bpm = project.tempoBpm;
             const durationSeconds = bars * 240 / bpm;
-            if (durationSeconds > 30) { aiGrooveStatus.textContent = 'This length at the current tempo exceeds the provider 30-second limit. Choose fewer bars or increase the tempo.'; return; }
+            if (durationSeconds < 1 || durationSeconds > 30) { aiGrooveStatus.textContent = 'This length at the current tempo must be between 1 and 30 seconds. Choose a different bar count or adjust the tempo.'; return; }
             const controller = new AbortController();
             generationAbortController = controller;
             aiGrooveGenerate.disabled = true;
