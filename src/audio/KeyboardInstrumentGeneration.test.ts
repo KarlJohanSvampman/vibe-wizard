@@ -25,7 +25,7 @@ describe('keyboard instrument generation', () => {
     expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(3);
     expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 85)?.highVelocity).toBe(127);
     expect(result.assets).toHaveLength(30);
-    expect(await store.list()).toHaveLength(15);
+    expect(await store.list()).toHaveLength(30);
   });
   it('cleans up saved samples if a later note fails', async () => {
     const store = new MemoryAudioAssetStore();
