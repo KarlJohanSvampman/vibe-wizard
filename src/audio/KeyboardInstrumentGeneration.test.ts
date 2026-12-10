@@ -16,12 +16,12 @@ function fakeProvider(failAt?: number): AudioGenerationProvider {
 }
 
 describe('keyboard instrument generation', () => {
-  it('creates five mapped anchor samples covering the keyboard range', async () => {
+  it('creates five anchor notes with three velocity layers across the keyboard range', async () => {
     const store = new MemoryAudioAssetStore();
     const result = await generateKeyboardInstrument(fakeProvider(), store, { id: 'keys-1', name: 'Felt piano', prompt: 'Warm felt piano with soft attack' });
     expect(KEYBOARD_SAMPLE_ROOT_NOTES).toEqual([36, 48, 60, 72, 84]);
-    expect(result.instrument.zones).toHaveLength(5);
-    expect(result.instrument.zones[2]).toMatchObject({ rootNote: 60, lowNote: 54, highNote: 65, articulation: 'sustain' });
+    expect(result.instrument.zones).toHaveLength(15);
+    expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1)).toMatchObject({ rootNote: 60, lowNote: 54, highNote: 65, highVelocity: 42, articulation: 'sustain' });\n    expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(3);\n    expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 85)?.highVelocity).toBe(127);
     expect(result.assets).toHaveLength(5);
     expect(await store.list()).toHaveLength(5);
   });
