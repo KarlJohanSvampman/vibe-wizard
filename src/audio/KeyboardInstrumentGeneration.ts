@@ -20,7 +20,7 @@ export interface GeneratedKeyboardInstrument {
   readonly assets: readonly AudioSampleAsset[];
 }
 
-/** Generate five chromatic anchor samples and map the requested keyboard range between them. */
+/** Generate five anchor pitches at each requested velocity layer and map the keyboard range between them. */
 export async function generateKeyboardInstrument(
   provider: AudioGenerationProvider,
   store: AudioAssetStore,
@@ -31,6 +31,7 @@ export async function generateKeyboardInstrument(
   const name = options.name.trim();
   if (!name || name.length > 120) throw new Error('Instrument name must contain 1–120 characters.');
   const velocityLayers = options.velocityLayers ?? 3;
+  if (![1, 2, 3].includes(velocityLayers)) throw new Error('Keyboard generation supports 1–3 velocity layers.');
   const plan = createInstrumentGenerationPlan({ family: 'keyboard', noteMin: 36, noteMax: 95, velocityLayers, prompt: options.prompt });
   const durationSeconds = options.durationSeconds ?? 5;
   if (!Number.isFinite(durationSeconds) || durationSeconds < 2 || durationSeconds > 20) throw new Error('Keyboard sample duration must be between 2 and 20 seconds.');
