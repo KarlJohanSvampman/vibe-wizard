@@ -11,7 +11,7 @@ export interface KeyboardInstrumentGenerationOptions {
   readonly id: string;
   readonly name: string;
   readonly prompt: string;
-  readonly durationSeconds?: number;
+  readonly durationSeconds?: number;\n  readonly velocityLayers?: number;
 }
 export interface KeyboardInstrumentProgress { readonly completed: number; readonly total: number; readonly message: string; }
 export interface GeneratedKeyboardInstrument {
@@ -29,39 +29,44 @@ export async function generateKeyboardInstrument(
 ): Promise<GeneratedKeyboardInstrument> {
   const name = options.name.trim();
   if (!name || name.length > 120) throw new Error('Instrument name must contain 1–120 characters.');
-  const plan = createInstrumentGenerationPlan({ family: 'keyboard', noteMin: 36, noteMax: 96, velocityLayers: 1, prompt: options.prompt });
+  const velocityLayers = options.velocityLayers ?? 3;\n  const plan = createInstrumentGenerationPlan({ family: 'keyboard', noteMin: 36, noteMax: 95, velocityLayers, prompt: options.prompt });
   const durationSeconds = options.durationSeconds ?? 5;
   if (!Number.isFinite(durationSeconds) || durationSeconds < 2 || durationSeconds > 20) throw new Error('Keyboard sample duration must be between 2 and 20 seconds.');
   const assets: AudioSampleAsset[] = [];
   try {
     const roots = KEYBOARD_SAMPLE_ROOT_NOTES;
     const boundaries = [36, 42, 54, 66, 78, 96];
+    const velocityBands = velocityLayers === 1 ? [[1, 127]] : velocityLayers === 2 ? [[1, 63], [64, 127]] : [[1, 42], [43, 84], [85, 127]];
     const zones: InstrumentSampleZone[] = [];
+    const total = roots.length * velocityBands.length;
+    let completed = 0;
     for (let index = 0; index < roots.length; index += 1) {
-      if (signal?.aborted) { const error = new Error('Keyboard instrument generation was cancelled.'); error.name = 'AbortError'; throw error; }
       const rootNote = roots[index]!;
       const noteName = midiNoteName(rootNote);
-      const samplePrompt = 'Create an isolated, high-quality sustained ' + name + ' note at ' + noteName + ' (MIDI ' + rootNote + '). ' + plan.prompt + '. Single note only, no melody, no rhythm, no accompaniment, consistent tuning, clear natural attack and stable sustain, clean studio recording, no reverb tail, approximately ' + durationSeconds + ' seconds.';
-      onProgress?.({ completed: index, total: roots.length, message: 'Generating ' + noteName + ' sample' });
-      const generated = await provider.generateSample({ prompt: samplePrompt, durationSeconds }, undefined, signal);
-      if (!generated.data.byteLength || !generated.mimeType.toLowerCase().startsWith('audio/')) throw new Error('Provider returned an invalid audio sample for ' + noteName + '.');
-      const now = new Date().toISOString();
-      const asset: AudioSampleAsset = {
-        id: globalThis.crypto?.randomUUID?.() ?? 'vw-' + Date.now().toString(36) + '-' + index,
-        name: name + ' - ' + noteName + '.mp3',
-        mimeType: generated.mimeType,
-        data: generated.data.slice(0),
-        updatedAt: now,
-        origin: { kind: 'ai-generated', providerId: generated.providerId || provider.id, jobId: generated.jobId, prompt: samplePrompt, createdAt: now },
-      };
-      await store.save(asset);
-      assets.push(asset);
-      zones.push({ id: 'key-' + rootNote, assetId: asset.id, rootNote, lowNote: boundaries[index]!, highNote: boundaries[index + 1]! - 1, lowVelocity: 1, highVelocity: 127, articulation: 'sustain' });
-      onProgress?.({ completed: index + 1, total: roots.length, message: 'Generated ' + (index + 1) + ' of ' + roots.length + ' keyboard samples' });
+      for (let layer = 0; layer < velocityBands.length; layer += 1) {
+        if (signal?.aborted) { const error = new Error('Keyboard instrument generation was cancelled.'); error.name = 'AbortError'; throw error; }
+        const [lowVelocity, highVelocity] = velocityBands[layer]!;
+        const dynamics = velocityBands.length === 1 ? 'natural performance dynamics' : layer === 0 ? 'very soft pianissimo performance, gentle attack' : layer === 1 ? 'medium mezzo-forte performance, balanced attack' : 'strong fortissimo performance, powerful attack';
+        const samplePrompt = 'Create an isolated, high-quality sustained ' + name + ' note at ' + noteName + ' (MIDI ' + rootNote + '), played ' + dynamics + '. ' + plan.prompt + '. Single note only, no melody, no rhythm, no accompaniment, consistent tuning, clear natural attack and stable sustain, clean studio recording, no reverb tail, approximately ' + durationSeconds + ' seconds.';
+        onProgress?.({ completed, total, message: 'Generating ' + noteName + ' · velocity layer ' + (layer + 1) + '/' + velocityBands.length });
+        const generated = await provider.generateSample({ prompt: samplePrompt, durationSeconds }, undefined, signal);
+        if (!generated.data.byteLength || !generated.mimeType.toLowerCase().startsWith('audio/')) throw new Error('Provider returned an invalid audio sample for ' + noteName + '.');
+        const now = new Date().toISOString();
+        const asset: AudioSampleAsset = {
+          id: globalThis.crypto?.randomUUID?.() ?? 'vw-' + Date.now().toString(36) + '-' + completed,
+          name: name + ' - ' + noteName + ' - velocity ' + (layer + 1),
+          mimeType: generated.mimeType, data: generated.data.slice(0), updatedAt: now,
+          origin: { kind: 'ai-generated', providerId: generated.providerId || provider.id, jobId: generated.jobId, prompt: samplePrompt, createdAt: now },
+        };
+        await store.save(asset); assets.push(asset);
+        zones.push({ id: 'key-' + rootNote + '-v' + (layer + 1), assetId: asset.id, rootNote, lowNote: boundaries[index]!, highNote: boundaries[index + 1]! - 1, lowVelocity, highVelocity, articulation: 'sustain' });
+        completed += 1;
+        onProgress?.({ completed, total, message: 'Generated ' + completed + ' of ' + total + ' keyboard samples' });
+      }
     }
     const instrument: InstrumentPackage = {
       schemaVersion: 1, id: options.id, name, prompt: plan.prompt, family: 'keyboard', controller: 'piano-keys',
-      noteMin: 36, noteMax: 95, velocityLayers: 1, zones, createdAt: new Date().toISOString(), generator: provider.id,
+      noteMin: 36, noteMax: 95, velocityLayers, zones, createdAt: new Date().toISOString(), generator: provider.id,
     };
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Generated keyboard instrument is invalid: ' + errors.join(' '));
