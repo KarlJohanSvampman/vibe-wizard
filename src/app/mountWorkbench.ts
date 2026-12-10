@@ -215,11 +215,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     resources.instrument.connectOutput(resources.bus.inputNode);
     await Promise.all([instrumentStart, busStart]);
     await syncTrackEffects(track);
-    if (track.instrumentType === 'piano' && track.keyboardSampleAssetIds && !resources.instrument.hasKeyboardSamples) {
-      const mapped = await Promise.all(Object.entries(track.keyboardSampleAssetIds).map(async ([rootNote, assetId]) => {
-        const asset = await sampleAssets.load(assetId);
-        if (!asset) throw new Error('Missing keyboard sample asset for MIDI note ' + rootNote + '.');
-        return { rootNote: Number(rootNote), data: asset.data };
+    if (track.instrumentType === 'piano' && (track.keyboardSampleZones?.length || track.keyboardSampleAssetIds) && !resources.instrument.hasKeyboardSamples) {
+      const zones = track.keyboardSampleZones ?? Object.entries(track.keyboardSampleAssetIds ?? {}).map(([rootNote, assetId]) => ({ rootNote: Number(rootNote), assetId, lowVelocity: 1, highVelocity: 127 }));
+      const mapped = await Promise.all(zones.map(async zone => {
+        const asset = await sampleAssets.load(zone.assetId);
+        if (!asset) throw new Error('Missing keyboard sample asset for MIDI note ' + zone.rootNote + '.');
+        return { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: asset.data };
       }));
       await resources.instrument.loadKeyboardSamples(mapped);
     }
@@ -2278,15 +2279,16 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                 const existing = await instrumentLibrary.findExact('keyboard', prompt.value.trim());
                 if (existing) { status.textContent = 'An exact prompt match is already saved as “' + existing.instrument.name + '”. Choose it from Load saved keyboard instead of generating it again.'; return; }
                 const generated = await generateKeyboardInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
-                  { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
+                  { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim(), velocityLayers: 3 },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
                 await instrumentLibrary.save(generated.instrument, ['generated', 'keyboard']);
                 const keyboardSampleAssetIds: Record<string, string> = {};
-                for (const zone of generated.instrument.zones) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+                for (const zone of generated.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity }));
+                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones }); projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared while samples were generating.');
                 const resources = ensureTrackRuntime(track, false);
-                if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
                 await persistProject(); await refreshAssetBrowser();
                 status.textContent = 'Instrument ready: five sampled notes mapped across the playable keyboard.'; updateProjectUi();
               } catch (error) { status.textContent = error instanceof Error ? error.message : 'Keyboard instrument generation failed.'; }
@@ -2301,11 +2303,12 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           librarySelect.addEventListener('change', () => { libraryLoad.disabled = !librarySelect.value; });
           libraryLoad.addEventListener('click', () => { void (async () => { try {
             const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved keyboard instrument was not found.');
-            const keyboardSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+            const keyboardSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+            const keyboardSampleZones = entry.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity }));
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones }); projectHistory.commit(beforeEdit, project);
             const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared.');
             const resources = ensureTrackRuntime(track, false);
-            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, data: asset.data }; })); await resources.instrument.loadKeyboardSamples(mapped); }
+            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: asset.data }; })); await resources.instrument.loadKeyboardSamples(mapped); }
             await persistProject(); status.textContent = 'Loaded saved keyboard: ' + entry.instrument.name; updateProjectUi();
           } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved keyboard.'; } })(); });
           libraryRow.append(librarySelect, libraryLoad);

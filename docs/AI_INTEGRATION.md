@@ -217,3 +217,9 @@ The piano instrument editor can generate a sampled keyboard instrument from a na
 The drum-track editor can ask the configured audio-generation provider for a drum-only loop at the current project tempo. The requested duration follows the selected 1, 2, 4 or 8 bars and must remain within the gateway's 30-second limit. The browser decodes the returned audio locally, detects transient regions, and uses spectral/decay heuristics to suggest kick, snare, hi-hat or percussion MIDI pitches.
 
 The generated audio loop is retained as a separate provenance-tagged sample-library asset. A second, editable MIDI-style clip is placed on the selected drum track. This is an approximate transcription, not guaranteed source separation or authoritative instrument recognition: dense, layered or reverberant loops can be misclassified, and the user should review and edit the notes in the piano roll. The original generated audio remains available for audition/reference even when the transcription is edited.
+
+### Velocity-layered AI keyboard instruments
+
+Keyboard instrument generation now requests five anchor pitches (C2, C3, C4, C5 and C6) at three distinct dynamics: soft, medium and strong. The 15 generated samples are mapped into note zones and non-overlapping MIDI velocity bands (1–42, 43–84 and 85–127). On playback, the engine chooses the nearest pitch anchor and then selects the velocity layer matching the incoming note velocity. Existing projects that only contain the earlier root-note-to-asset map continue to load as single-layer instruments.
+
+This improves dynamic timbre changes; it does not yet create a full chromatic multisample library. Notes between anchors are still pitch-shifted, and loop points remain the current generic sustain-loop defaults. Generation makes 15 provider requests, so review account pricing before starting. The saved instrument manifest retains each layer's zone mapping and sample provenance.
