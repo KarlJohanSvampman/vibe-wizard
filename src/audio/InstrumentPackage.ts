@@ -6,7 +6,7 @@
  */
 export type InstrumentFamily = 'keyboard' | 'drum-pad' | 'fretted' | 'wind' | 'bowed-string';
 export type ControllerLayout = 'piano-keys' | 'drum-pads' | 'guitar-fretboard' | 'wind-controller' | 'bowed-fretboard';
-export type InstrumentArticulation = 'sustain' | 'one-shot' | 'pluck' | 'bow' | 'breath';
+export type InstrumentArticulation = 'attack' | 'sustain' | 'one-shot' | 'pluck' | 'bow' | 'breath';
 
 export interface InstrumentSampleZone {
   readonly id: string;
@@ -129,9 +129,12 @@ export function resolveInstrumentZone(
   articulation?: InstrumentArticulation,
 ): InstrumentSampleZone | undefined {
   if (!Number.isFinite(note) || !Number.isFinite(velocity)) return undefined;
-  return pkg.zones.find(zone =>
+  const matching = pkg.zones.filter(zone =>
     note >= zone.lowNote && note <= zone.highNote &&
     velocity >= zone.lowVelocity && velocity <= zone.highVelocity &&
     (articulation === undefined || zone.articulation === articulation)
   );
+  // When callers do not request a specific articulation, return the sustained
+  // zone as the conventional primary mapping rather than its attack layer.
+  return matching.find(zone => zone.articulation === 'sustain') ?? matching[0];
 }
