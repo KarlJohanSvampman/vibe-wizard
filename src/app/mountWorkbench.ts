@@ -11,6 +11,7 @@ import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
 import { createInstrumentLibrary } from '../audio/InstrumentLibrary.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
 import { generateBeatPattern, type BeatStyle } from '../audio/BeatPatternGeneration.js';
+import { createEditableDrumClip } from '../audio/AIGeneratedBeat.js';
 import { generateKeyboardInstrument } from '../audio/KeyboardInstrumentGeneration.js';
 import { generateFrettedInstrument } from '../audio/FrettedInstrumentGeneration.js';
 import { DEFAULT_DRUM_PADS } from '../audio/DrumKitPreset.js';
@@ -2070,7 +2071,75 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           const builderTitle = document.createElement('h4'); builderTitle.textContent = '✧ Generate a complete kit';
           const groovePanel = document.createElement('div');
           groovePanel.className = 'drum-groove-generator';
-          const grooveTitle = document.createElement('h4'); grooveTitle.textContent = '✦ Generate an editable groove';
+          const grooveTitle = document.createElement('h4'); grooveTitle.textContent = '✦ Generate an AI drum groove';
+          const aiGroovePrompt = document.createElement('textarea'); aiGroovePrompt.rows = 2; aiGroovePrompt.maxLength = 2000;
+          aiGroovePrompt.setAttribute('aria-label', 'AI drum groove prompt');
+          aiGroovePrompt.value = 'A tight, syncopated modern hip-hop drum groove with punchy kick, crisp snare and detailed hi-hat variations. Drums only, no melody or vocals, clean studio production.';
+          const aiGrooveControls = document.createElement('div'); aiGrooveControls.className = 'instrument-library-picker';
+          const aiGrooveBars = document.createElement('select'); aiGrooveBars.setAttribute('aria-label', 'AI groove length');
+          for (const bars of [1, 2, 4, 8]) { const option = document.createElement('option'); option.value = String(bars); option.textContent = bars + (bars === 1 ? ' bar' : ' bars'); if (bars === 4) option.selected = true; aiGrooveBars.append(option); }
+          const aiGrooveGenerate = document.createElement('button'); aiGrooveGenerate.type = 'button'; aiGrooveGenerate.className = 'transport-button'; aiGrooveGenerate.textContent = 'Generate with AI';
+          const aiGrooveStatus = document.createElement('p'); aiGrooveStatus.className = 'ai-generation-status'; aiGrooveStatus.setAttribute('role', 'status');
+          aiGrooveStatus.textContent = 'Generates an audio loop, keeps the original in the sample library, and transcribes detected hits into editable piano-roll notes. Transcription is approximate.';
+          aiGrooveGenerate.addEventListener('click', () => {
+            const endpoint = aiServiceUrlInput.value.trim();
+            const promptText = aiGroovePrompt.value.trim();
+            if (!endpoint) { aiGrooveStatus.textContent = 'Set the AI audio service URL in the AI Sampler panel first.'; return; }
+            if (!promptText) { aiGrooveStatus.textContent = 'Describe the drum groove first.'; return; }
+            if (recorder.isRecording || anyTransportPlaying() || generationAbortController) { aiGrooveStatus.textContent = 'Stop recording, playback or other generation first.'; return; }
+            const bars = Number(aiGrooveBars.value);
+            const bpm = project.tempoBpm;
+            const durationSeconds = bars * 240 / bpm;
+            if (durationSeconds > 30) { aiGrooveStatus.textContent = 'This length at the current tempo exceeds the provider 30-second limit. Choose fewer bars or increase the tempo.'; return; }
+            const controller = new AbortController();
+            generationAbortController = controller;
+            aiGrooveGenerate.disabled = true;
+            void (async () => {
+              let audioContext: AudioContext | undefined;
+              try {
+                const generated = await new HttpAudioGenerationProvider(endpoint).generateSample(
+                  { prompt: promptText + ' Instrumental drum loop only. No speech, vocals, melodic instruments or ambience. Consistent tempo at ' + bpm + ' BPM.', durationSeconds },
+                  progress => { aiGrooveStatus.textContent = (progress.message || 'Generating drum loop') + (progress.progress === undefined ? '' : ' · ' + progress.progress + '%'); },
+                  controller.signal,
+                );
+                aiGrooveStatus.textContent = 'Analyzing generated loop and detecting drum hits…';
+                audioContext = new AudioContext();
+                const decoded = await audioContext.decodeAudioData(generated.data.slice(0));
+                const pcm = new Float32Array(decoded.length);
+                for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
+                  const samples = decoded.getChannelData(channel);
+                  for (let index = 0; index < samples.length; index += 1) pcm[index] += samples[index]! / decoded.numberOfChannels;
+                }
+                const clipId = 'ai-beat-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36));
+                const transcribed = createEditableDrumClip({
+                  id: clipId, sourceId: selectedTrack.instrumentModuleId, bpm,
+                  durationSeconds: Math.min(durationSeconds, decoded.duration),
+                  sampleRate: decoded.sampleRate, pcm,
+                });
+                const assetId = globalThis.crypto?.randomUUID?.() ?? 'ai-loop-' + Date.now().toString(36);
+                const now = new Date().toISOString();
+                await sampleAssets.save({
+                  id: assetId, name: selectedTrack.name + ' AI drum loop ' + now.slice(0, 10),
+                  mimeType: generated.mimeType, data: generated.data.slice(0), updatedAt: now,
+                  origin: { kind: 'ai-generated', providerId: generated.providerId, jobId: generated.jobId, prompt: promptText, createdAt: now },
+                });
+                const beforeEdit = project;
+                project = addRecordingToProject(project, selectedTrack.id, transcribed.clip);
+                projectHistory.commit(beforeEdit, project);
+                await persistProject();
+                await refreshAssetBrowser();
+                const counts = transcribed.classifiedHits;
+                aiGrooveStatus.textContent = 'Created ' + transcribed.hitCount + ' editable hits (' + counts.kick + ' kick, ' + counts.snare + ' snare, ' + counts['hi-hat'] + ' hi-hat, ' + (counts.percussion + counts.unknown) + ' other). Original AI loop saved in the sample library. Review the piano roll: hit classification is approximate.';
+                updateProjectUi();
+              } catch (error) {
+                aiGrooveStatus.textContent = error instanceof Error ? error.message : 'AI groove generation failed.';
+              } finally {
+                await audioContext?.close().catch(() => undefined);
+                generationAbortController = undefined;
+                aiGrooveGenerate.disabled = false;
+              }
+            })();
+          });
           const grooveControls = document.createElement('div'); grooveControls.className = 'instrument-library-picker';
           const grooveStyle = document.createElement('select'); grooveStyle.setAttribute('aria-label', 'Beat style');
           for (const [value, label] of [['hip-hop', 'Hip-hop'], ['house', 'House'], ['techno', 'Techno'], ['breakbeat', 'Breakbeat'], ['funk', 'Funk']] as const) {
@@ -2110,7 +2179,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             }
           });
           grooveControls.append(grooveStyle, grooveBars, grooveComplexity, grooveSwing, grooveGenerate);
-          groovePanel.append(grooveTitle, grooveControls, grooveStatus);
+          aiGrooveControls.append(aiGrooveBars, aiGrooveGenerate);
+          groovePanel.append(grooveTitle, aiGroovePrompt, aiGrooveControls, aiGrooveStatus, grooveControls, grooveStatus);
           const promptLabel = document.createElement('label');
           promptLabel.className = 'instrument-control';
           const promptCaption = document.createElement('span'); promptCaption.textContent = 'KIT STYLE';
