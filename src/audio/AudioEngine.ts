@@ -6,6 +6,7 @@ import type { InstrumentType } from './InstrumentTypes.js';
 import { defaultPolyphony, selectVoiceToSteal, voiceKey } from './VoiceManagement.js';
 import { detectSustainLoop } from './SustainLoop.js';
 import type { InstrumentEnvelope } from './InstrumentPackage.js';
+import { frettedVelocityToCutoff } from './FrettedVelocity.js';
 
 export interface SamplerPlaybackSettings {
   readonly startPosition: number;
@@ -343,7 +344,13 @@ export class AudioEngine implements RackModule {
       const nearest = [...this.frettedSampleBuffers.entries()].sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch))[0]!;
       const sample = context.createBufferSource(); sample.buffer = nearest[1];
       sample.playbackRate.setValueAtTime(midiToFrequency(pitch) / midiToFrequency(nearest[0]), startTime);
-      sample.connect(envelope); sources.push(sample); nodes.push(sample);
+      const toneFilter = context.createBiquadFilter();
+      toneFilter.type = 'lowpass';
+      toneFilter.frequency.setValueAtTime(frettedVelocityToCutoff(velocity), startTime);
+      toneFilter.Q.setValueAtTime(0.35, startTime);
+      sample.connect(toneFilter);
+      toneFilter.connect(envelope);
+      sources.push(sample); nodes.push(sample, toneFilter);
       pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
       const fadeSeconds = Math.min(0.018, nearest[1].duration * 0.08);
       envelope.gain.setValueAtTime(amplitude, startTime);
