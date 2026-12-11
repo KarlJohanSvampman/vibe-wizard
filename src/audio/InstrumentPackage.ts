@@ -8,6 +8,21 @@ export type InstrumentFamily = 'keyboard' | 'drum-pad' | 'fretted' | 'wind' | 'b
 export type ControllerLayout = 'piano-keys' | 'drum-pads' | 'guitar-fretboard' | 'wind-controller' | 'bowed-fretboard';
 export type InstrumentArticulation = 'attack' | 'sustain' | 'one-shot' | 'pluck' | 'bow' | 'breath';
 
+/** Shared amplitude envelope for sustained generated instruments. Times are seconds; sustain is a linear gain level. */
+export interface InstrumentEnvelope {
+  readonly attackSeconds: number;
+  readonly decaySeconds: number;
+  readonly sustainLevel: number;
+  readonly releaseSeconds: number;
+}
+
+export const DEFAULT_INSTRUMENT_ENVELOPE: InstrumentEnvelope = {
+  attackSeconds: 0.01,
+  decaySeconds: 0.18,
+  sustainLevel: 0.78,
+  releaseSeconds: 0.22,
+};
+
 export interface InstrumentSampleZone {
   readonly id: string;
   readonly assetId: string;
@@ -33,6 +48,8 @@ export interface InstrumentPackage {
   readonly noteMax: number;
   readonly velocityLayers: number;
   readonly zones: readonly InstrumentSampleZone[];
+  /** Optional per-instrument ADSR; omitted packages retain engine family defaults. */
+  readonly envelope?: InstrumentEnvelope;
   readonly createdAt: string;
   readonly generator?: string;
 }
@@ -102,6 +119,15 @@ export function validateInstrumentPackage(pkg: InstrumentPackage): string[] {
   }
   if (!Number.isInteger(pkg.velocityLayers) || pkg.velocityLayers < 1 || pkg.velocityLayers > 8) errors.push('Instrument package has an invalid velocity layer count.');
   if (!pkg.zones.length) errors.push('Instrument package must contain at least one sample zone.');
+  if (pkg.envelope) {
+    const { attackSeconds, decaySeconds, sustainLevel, releaseSeconds } = pkg.envelope;
+    if (!Number.isFinite(attackSeconds) || attackSeconds < 0.001 || attackSeconds > 5 ||
+        !Number.isFinite(decaySeconds) || decaySeconds < 0.001 || decaySeconds > 5 ||
+        !Number.isFinite(sustainLevel) || sustainLevel < 0 || sustainLevel > 1 ||
+        !Number.isFinite(releaseSeconds) || releaseSeconds < 0.01 || releaseSeconds > 8) {
+      errors.push('Instrument package has an invalid ADSR envelope.');
+    }
+  }
   const ids = new Set<string>();
   for (const zone of pkg.zones) {
     if (!zone.id || ids.has(zone.id)) errors.push('Sample zone IDs must be non-empty and unique.');
