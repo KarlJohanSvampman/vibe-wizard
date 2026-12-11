@@ -40,12 +40,14 @@ describe('instrument package foundation', () => {
       schemaVersion: 1, id: 'upright-01', name: 'Warm upright', prompt: 'Warm upright piano',
       family: 'keyboard', controller: 'piano-keys', noteMin: 48, noteMax: 72,
       velocityLayers: 2, createdAt: new Date(0).toISOString(),
+      envelope: { attackSeconds: 0.04, decaySeconds: 0.3, sustainLevel: 0.62, releaseSeconds: 0.8 },
       zones: [
         { id: 'soft-c4', assetId: 'asset-soft', rootNote: 60, lowNote: 48, highNote: 72, lowVelocity: 1, highVelocity: 63, articulation: 'sustain' },
         { id: 'hard-c4', assetId: 'asset-hard', rootNote: 60, lowNote: 48, highNote: 72, lowVelocity: 64, highVelocity: 127, articulation: 'sustain' },
       ],
     };
     expect(validateInstrumentPackage(pkg)).toEqual([]);
+    expect(validateInstrumentPackage({ ...pkg, envelope: { attackSeconds: 9, decaySeconds: 0.3, sustainLevel: 0.62, releaseSeconds: 0.8 } })).toContain('Instrument package has an invalid ADSR envelope.');
     expect(resolveInstrumentZone(pkg, 60, 40)?.assetId).toBe('asset-soft');
     expect(resolveInstrumentZone(pkg, 60, 100)?.assetId).toBe('asset-hard');
     expect(resolveInstrumentZone(pkg, 60, 100, 'pluck')).toBeUndefined();

@@ -166,6 +166,30 @@ describe('AudioEngine voice lifecycle', () => {
     await engine.dispose();
   });
 
+  it('applies a configurable instrument ADSR and releases from its current level', async () => {
+    const h = createHarness();
+    const engine = new AudioEngine('custom-envelope', h.runtime, 'synth');
+    await engine.start();
+    engine.setInstrumentEnvelope({ attackSeconds: 0.2, decaySeconds: 0.4, sustainLevel: 0.25, releaseSeconds: 0.6 });
+    engine.noteOn({ kind: 'note-on', sourceId: 'keyboard', noteId: 'held', pitch: 60, velocity: 0.8, timestamp: 10 });
+
+    const envelope = h.gains[1]!.gain;
+    expect(envelope.linearRampToValueAtTime).toHaveBeenCalledWith(0.8, 10.2);
+    expect(envelope.linearRampToValueAtTime).toHaveBeenCalledWith(0.2, 10.6);
+    engine.noteOff({ kind: 'note-off', sourceId: 'keyboard', noteId: 'held', timestamp: 11 });
+    expect(envelope.setValueAtTime).toHaveBeenLastCalledWith(0.2, 11);
+    expect(envelope.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.0001, 11.6);
+    await engine.dispose();
+  });
+
+  it('rejects invalid instrument ADSR settings', async () => {
+    const h = createHarness();
+    const engine = new AudioEngine('invalid-envelope', h.runtime, 'synth');
+    await engine.start();
+    expect(() => engine.setInstrumentEnvelope({ attackSeconds: 0, decaySeconds: 0.2, sustainLevel: 0.5, releaseSeconds: 0.3 })).toThrow();
+    await engine.dispose();
+  });
+
   it('uses a longer, pitch-sensitive release for piano voices', async () => {
     const h = createHarness();
     const engine = new AudioEngine('piano-release', h.runtime, 'piano');

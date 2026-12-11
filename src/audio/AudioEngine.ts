@@ -5,6 +5,7 @@ import { AudioRuntime } from './AudioRuntime.js';
 import type { InstrumentType } from './InstrumentTypes.js';
 import { defaultPolyphony, selectVoiceToSteal, voiceKey } from './VoiceManagement.js';
 import { detectSustainLoop } from './SustainLoop.js';
+import type { InstrumentEnvelope } from './InstrumentPackage.js';
 
 export interface SamplerPlaybackSettings {
   readonly startPosition: number;
@@ -36,6 +37,7 @@ interface InstrumentVoice {
   readonly startTime: number;
   readonly oneShot: boolean;
   readonly releaseSeconds: number;
+  readonly instrumentEnvelope?: InstrumentEnvelope;
   readonly samplerEnvelope?: {
     readonly attackSeconds: number;
     readonly decaySeconds: number;
@@ -69,6 +71,7 @@ export class AudioEngine implements RackModule {
   private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
   private readonly keyboardRoundRobinCounters = new Map<string, number>();
   private readonly frettedSampleBuffers = new Map<number, AudioBuffer>();
+  private instrumentEnvelope: InstrumentEnvelope | undefined;
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
     loopStart: 0, loopEnd: 1, rootNote: 60, playbackMode: 'gate',
@@ -147,6 +150,18 @@ export class AudioEngine implements RackModule {
         }
       }
     }
+  }
+
+  /** Apply an optional generated-instrument ADSR profile to sustained voices. */
+  setInstrumentEnvelope(envelope: InstrumentEnvelope | undefined): void {
+    if (!envelope) { this.instrumentEnvelope = undefined; return; }
+    if (!Number.isFinite(envelope.attackSeconds) || envelope.attackSeconds < 0.001 || envelope.attackSeconds > 5 ||
+        !Number.isFinite(envelope.decaySeconds) || envelope.decaySeconds < 0.001 || envelope.decaySeconds > 5 ||
+        !Number.isFinite(envelope.sustainLevel) || envelope.sustainLevel < 0 || envelope.sustainLevel > 1 ||
+        !Number.isFinite(envelope.releaseSeconds) || envelope.releaseSeconds < 0.01 || envelope.releaseSeconds > 8) {
+      throw new Error('Instrument ADSR envelope values are outside the supported ranges.');
+    }
+    this.instrumentEnvelope = { ...envelope };
   }
 
   setSamplerSettings(settings: SamplerPlaybackSettings): void {
@@ -270,8 +285,15 @@ export class AudioEngine implements RackModule {
       nodes.push(synthFilter);
     }
 
+    const instrumentEnvelope = !oneShot && this.instrumentType !== 'sampler' ? this.instrumentEnvelope : undefined;
     envelope.gain.setValueAtTime(0.0001, startTime);
-    envelope.gain.linearRampToValueAtTime(amplitude, startTime + 0.008);
+    envelope.gain.linearRampToValueAtTime(amplitude, startTime + (instrumentEnvelope?.attackSeconds ?? 0.008));
+    if (instrumentEnvelope) {
+      envelope.gain.linearRampToValueAtTime(
+        amplitude * instrumentEnvelope.sustainLevel,
+        startTime + instrumentEnvelope.attackSeconds + instrumentEnvelope.decaySeconds,
+      );
+    }
     envelope.connect(this.masterGain);
 
     const samplerEnvelope = this.instrumentType === 'sampler' && !oneShot
@@ -359,7 +381,7 @@ export class AudioEngine implements RackModule {
       [1, 2, 3, 4].forEach((harmonic, index) => {
         addOscillator('sine', harmonic, [1, 0.34, 0.15, 0.065][index]!, index === 1 ? -2 : 0);
       });
-      envelope.gain.setTargetAtTime(Math.max(0.0001, amplitude * 0.17), startTime + 0.22, 0.52);
+      if (!instrumentEnvelope) envelope.gain.setTargetAtTime(Math.max(0.0001, amplitude * 0.17), startTime + 0.22, 0.52);
     } else if (this.instrumentType === 'drums') {
       const mappedDrum = this.drumSampleBuffers.get(pitch);
       if (mappedDrum) {
@@ -462,9 +484,10 @@ export class AudioEngine implements RackModule {
       velocity,
       startTime,
       oneShot,
-      releaseSeconds: this.instrumentType === 'piano'
+      releaseSeconds: instrumentEnvelope?.releaseSeconds ?? (this.instrumentType === 'piano'
         ? 0.45 + (1 - clamp((pitch - 28) / 60, 0, 1)) * 0.9
-        : 0.14,
+        : 0.14),
+      instrumentEnvelope,
       samplerEnvelope,
       remainingSources: sources.length,
     };
@@ -542,8 +565,19 @@ export class AudioEngine implements RackModule {
     const release = Math.max(0.015, releaseSeconds ?? voice.samplerEnvelope?.releaseSeconds ?? voice.releaseSeconds);
     voice.envelope.gain.cancelScheduledValues(releaseTime);
     const samplerEnvelope = voice.samplerEnvelope;
+    const instrumentEnvelope = voice.instrumentEnvelope;
     let releaseLevel = 1;
-    if (samplerEnvelope) {
+    if (instrumentEnvelope) {
+      const elapsed = Math.max(0, releaseTime - voice.startTime);
+      if (elapsed < instrumentEnvelope.attackSeconds) {
+        releaseLevel = elapsed / instrumentEnvelope.attackSeconds;
+      } else if (elapsed < instrumentEnvelope.attackSeconds + instrumentEnvelope.decaySeconds) {
+        const progress = (elapsed - instrumentEnvelope.attackSeconds) / instrumentEnvelope.decaySeconds;
+        releaseLevel = 1 - (1 - instrumentEnvelope.sustainLevel) * progress;
+      } else {
+        releaseLevel = instrumentEnvelope.sustainLevel;
+      }
+    } else if (samplerEnvelope) {
       const elapsed = Math.max(0, releaseTime - voice.startTime);
       if (elapsed < samplerEnvelope.attackSeconds) {
         releaseLevel = elapsed / samplerEnvelope.attackSeconds;
