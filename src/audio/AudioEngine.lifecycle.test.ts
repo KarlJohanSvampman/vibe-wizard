@@ -166,6 +166,26 @@ describe('AudioEngine voice lifecycle', () => {
     await engine.dispose();
   });
 
+  it('uses a longer, pitch-sensitive release for piano voices', async () => {
+    const h = createHarness();
+    const engine = new AudioEngine('piano-release', h.runtime, 'piano');
+    await engine.start();
+    engine.noteOn({ kind: 'note-on', sourceId: 'keyboard', noteId: 'low', pitch: 36, velocity: 0.8, timestamp: 10 });
+    engine.noteOff({ kind: 'note-off', sourceId: 'keyboard', noteId: 'low', timestamp: 10.1 });
+    expect(h.gains[1]!.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.0001, 11.33);
+    await engine.dispose();
+  });
+
+  it('uses a longer, pitch-sensitive release for piano voices (shorter at high pitches)', async () => {
+    const h = createHarness();
+    const engine = new AudioEngine('piano-high-release', h.runtime, 'piano');
+    await engine.start();
+    engine.noteOn({ kind: 'note-on', sourceId: 'keyboard', noteId: 'high', pitch: 88, velocity: 0.8, timestamp: 10 });
+    engine.noteOff({ kind: 'note-off', sourceId: 'keyboard', noteId: 'high', timestamp: 10.1 });
+    expect(h.gains[1]!.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.0001, 10.55);
+    await engine.dispose();
+  });
+
   it('cleans a multi-source piano voice once after every source ends', async () => {
     const h = createHarness();
     const engine = new AudioEngine('piano-cleanup', h.runtime, 'piano');

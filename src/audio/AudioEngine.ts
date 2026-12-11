@@ -35,6 +35,7 @@ interface InstrumentVoice {
   readonly velocity: number;
   readonly startTime: number;
   readonly oneShot: boolean;
+  readonly releaseSeconds: number;
   readonly samplerEnvelope?: {
     readonly attackSeconds: number;
     readonly decaySeconds: number;
@@ -461,6 +462,9 @@ export class AudioEngine implements RackModule {
       velocity,
       startTime,
       oneShot,
+      releaseSeconds: this.instrumentType === 'piano'
+        ? 0.45 + (1 - clamp((pitch - 28) / 60, 0, 1)) * 0.9
+        : 0.14,
       samplerEnvelope,
       remainingSources: sources.length,
     };
@@ -535,7 +539,7 @@ export class AudioEngine implements RackModule {
       return;
     }
 
-    const release = Math.max(0.015, releaseSeconds ?? voice.samplerEnvelope?.releaseSeconds ?? 0.14);
+    const release = Math.max(0.015, releaseSeconds ?? voice.samplerEnvelope?.releaseSeconds ?? voice.releaseSeconds);
     voice.envelope.gain.cancelScheduledValues(releaseTime);
     const samplerEnvelope = voice.samplerEnvelope;
     let releaseLevel = 1;
