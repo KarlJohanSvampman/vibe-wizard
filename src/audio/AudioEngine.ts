@@ -65,7 +65,8 @@ export class AudioEngine implements RackModule {
   private synthResonance = 0.7;
   private sampleBuffer: AudioBuffer | undefined;
   private readonly drumSampleBuffers = new Map<number, AudioBuffer>();
-  private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
+  private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
+  private readonly keyboardRoundRobinCounters = new Map<string, number>();
   private readonly frettedSampleBuffers = new Map<number, AudioBuffer>();
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
@@ -175,7 +176,7 @@ export class AudioEngine implements RackModule {
   }
 
   clearDrumKitSamples(): void { this.drumSampleBuffers.clear(); }
-  async loadKeyboardSamples(samples: readonly { rootNote: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; loopStartSeconds?: number; loopEndSeconds?: number; articulation?: 'attack' | 'sustain' }[]): Promise<void> {
+  async loadKeyboardSamples(samples: readonly { rootNote: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; loopStartSeconds?: number; loopEndSeconds?: number; articulation?: 'attack' | 'sustain'; roundRobinGroup?: string }[]): Promise<void> {
     if (this.instrumentType !== 'piano') throw new Error('Keyboard samples can only be loaded into a piano instrument.');
     const context = this.runtime.requireContext();
     const decoded = await Promise.all(samples.map(async item => {
@@ -185,11 +186,12 @@ export class AudioEngine implements RackModule {
       const buffer = await context.decodeAudioData(item.data.slice(0));
       const detected = detectSustainLoop(buffer.getChannelData(0), buffer.sampleRate);
       const supplied = item.loopStartSeconds !== undefined && item.loopEndSeconds !== undefined && item.loopStartSeconds >= 0 && item.loopEndSeconds > item.loopStartSeconds && item.loopEndSeconds <= buffer.duration;
-      return { rootNote: item.rootNote, lowVelocity, highVelocity, articulation: item.articulation ?? 'sustain', buffer,
+      return { rootNote: item.rootNote, lowVelocity, highVelocity, articulation: item.articulation ?? 'sustain', roundRobinGroup: item.roundRobinGroup, buffer,
         loopStart: item.articulation === 'attack' ? undefined : supplied ? item.loopStartSeconds : detected?.startSeconds,
         loopEnd: item.articulation === 'attack' ? undefined : supplied ? item.loopEndSeconds : detected?.endSeconds };
     }));
     this.keyboardSampleBuffers.clear();
+    this.keyboardRoundRobinCounters.clear();
     for (const item of decoded) { const layers = this.keyboardSampleBuffers.get(item.rootNote) ?? []; layers.push(item); this.keyboardSampleBuffers.set(item.rootNote, layers); }
   }
   async loadFrettedSamples(samples: readonly { rootNote: number; data: ArrayBuffer }[]): Promise<void> {
@@ -334,7 +336,11 @@ export class AudioEngine implements RackModule {
       const ratio = midiToFrequency(pitch) / midiToFrequency(nearest[0]);
       const matching = nearest[1].filter(item => velocityMidi >= item.lowVelocity && velocityMidi <= item.highVelocity);
       const chosen = matching.length ? matching : nearest[1].filter(item => item.lowVelocity === layer.lowVelocity && item.highVelocity === layer.highVelocity);
-      const attack = chosen.find(item => item.articulation === 'attack');
+      const attackCandidates = chosen.filter(item => item.articulation === 'attack');
+      const attackGroup = attackCandidates[0]?.roundRobinGroup ?? 'key-' + nearest[0] + '-v' + layer.lowVelocity + '-attack';
+      const attackIndex = this.keyboardRoundRobinCounters.get(attackGroup) ?? 0;
+      const attack = attackCandidates.length ? attackCandidates[attackIndex % attackCandidates.length] : undefined;
+      if (attackCandidates.length > 1) this.keyboardRoundRobinCounters.set(attackGroup, attackIndex + 1);
       const sustain = chosen.find(item => item.articulation === 'sustain') ?? layer;
       for (const part of [attack, sustain]) {
         if (!part) continue;
