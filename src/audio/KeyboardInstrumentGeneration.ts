@@ -1,6 +1,6 @@
 import type { AudioGenerationProvider } from '../ai/AudioGenerationProvider.js';
 import type { AudioAssetStore, AudioSampleAsset } from './AudioAssetStore.js';
-import type { InstrumentPackage, InstrumentSampleZone } from './InstrumentPackage.js';
+import type { InstrumentEnvelope, InstrumentPackage, InstrumentSampleZone } from './InstrumentPackage.js';
 import { createInstrumentGenerationPlan, validateInstrumentPackage } from './InstrumentPackage.js';
 
 export const KEYBOARD_SAMPLE_ROOT_NOTES = [36, 42, 48, 54, 60, 66, 72, 78, 84, 90] as const;
@@ -15,6 +15,8 @@ export interface KeyboardInstrumentGenerationOptions {
   readonly velocityLayers?: number;
   /** Number of alternate attack recordings per pitch and velocity layer (1–4). */
   readonly attackVariations?: number;
+  /** Optional custom ADSR; otherwise a natural piano-style profile is assigned. */
+  readonly envelope?: InstrumentEnvelope;
 }
 export interface KeyboardInstrumentProgress { readonly completed: number; readonly total: number; readonly message: string; }
 export interface GeneratedKeyboardInstrument {
@@ -85,7 +87,9 @@ export async function generateKeyboardInstrument(
     }
     const instrument: InstrumentPackage = {
       schemaVersion: 1, id: options.id, name, prompt: plan.prompt, family: 'keyboard', controller: 'piano-keys',
-      noteMin: 36, noteMax: 95, velocityLayers, zones, createdAt: new Date().toISOString(), generator: provider.id,
+      noteMin: 36, noteMax: 95, velocityLayers, zones,
+      envelope: options.envelope ?? { attackSeconds: 0.012, decaySeconds: 0.24, sustainLevel: 0.82, releaseSeconds: 0.65 },
+      createdAt: new Date().toISOString(), generator: provider.id,
     };
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Generated keyboard instrument is invalid: ' + errors.join(' '));

@@ -21,6 +21,7 @@ describe('keyboard instrument generation', () => {
     const result = await generateKeyboardInstrument(fakeProvider(), store, { id: 'keys-1', name: 'Felt piano', prompt: 'Warm felt piano with soft attack' });
     expect(KEYBOARD_SAMPLE_ROOT_NOTES).toEqual([36, 42, 48, 54, 60, 66, 72, 78, 84, 90]);
     expect(result.instrument.zones).toHaveLength(90);
+    expect(result.instrument.envelope).toEqual({ attackSeconds: 0.012, decaySeconds: 0.24, sustainLevel: 0.82, releaseSeconds: 0.65 });
     expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1)).toMatchObject({ rootNote: 60, lowNote: 57, highNote: 62, highVelocity: 42, articulation: 'sustain' });
     expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(9);
     const attacks = result.instrument.zones.filter(zone => zone.rootNote === 60 && zone.articulation === 'attack');
@@ -31,6 +32,10 @@ describe('keyboard instrument generation', () => {
     expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 85)?.highVelocity).toBe(127);
     expect(result.assets).toHaveLength(90);
     expect(await store.list()).toHaveLength(90);
+  });
+  it('accepts a custom envelope profile', async () => {
+    const result = await generateKeyboardInstrument(fakeProvider(), new MemoryAudioAssetStore(), { id: 'keys-custom', name: 'Soft keys', prompt: 'Soft keys', envelope: { attackSeconds: 0.4, decaySeconds: 0.8, sustainLevel: 0.55, releaseSeconds: 1.2 } });
+    expect(result.instrument.envelope).toEqual({ attackSeconds: 0.4, decaySeconds: 0.8, sustainLevel: 0.55, releaseSeconds: 1.2 });
   });
   it('cleans up saved samples if a later note fails', async () => {
     const store = new MemoryAudioAssetStore();
