@@ -1111,6 +1111,19 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             void instrumentLibrary.save(entry.instrument, entry.tags, value.split(',')).then(() => refreshInstrumentLibrary())
               .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not update collections.'; });
           });
+          const editEnvelope = document.createElement('button'); editEnvelope.type = 'button'; editEnvelope.className = 'transport-button'; editEnvelope.textContent = 'ADSR envelope';
+          editEnvelope.title = 'Set attack, decay, sustain and release for this instrument.';
+          editEnvelope.addEventListener('click', () => {
+            const current = entry.instrument.envelope ?? { attackSeconds: 0.01, decaySeconds: 0.18, sustainLevel: 0.78, releaseSeconds: 0.22 };
+            const value = window.prompt('Enter attack, decay, sustain (0–1), release in seconds, separated by commas:', [current.attackSeconds, current.decaySeconds, current.sustainLevel, current.releaseSeconds].join(', '));
+            if (value === null) return;
+            const values = value.split(',').map(part => Number(part.trim()));
+            if (values.length !== 4 || values.some(number => !Number.isFinite(number))) { libraryStatus.textContent = 'Enter exactly four numeric ADSR values.'; return; }
+            const [attackSeconds, decaySeconds, sustainLevel, releaseSeconds] = values;
+            void instrumentLibrary.save({ ...entry.instrument, envelope: { attackSeconds: attackSeconds!, decaySeconds: decaySeconds!, sustainLevel: sustainLevel!, releaseSeconds: releaseSeconds! } }, entry.tags, entry.collections ?? [])
+              .then(() => { libraryStatus.textContent = 'Updated ADSR envelope for ' + entry.instrument.name + '.'; return refreshInstrumentLibrary(); })
+              .catch(error => { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not update ADSR envelope.'; });
+          });
           const duplicate = document.createElement('button'); duplicate.type = 'button'; duplicate.className = 'transport-button'; duplicate.textContent = 'Duplicate';
           duplicate.addEventListener('click', () => { void (async () => {
             try {
