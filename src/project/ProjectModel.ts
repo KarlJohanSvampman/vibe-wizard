@@ -2,6 +2,7 @@ import type { MusicalEvent } from '../audio/events.js';
 import type { RecordedEvent, RecordingClip } from '../sequencer/Recorder.js';
 import { isInstrumentType } from '../audio/InstrumentTypes.js';
 import type { InstrumentType } from '../audio/InstrumentTypes.js';
+import type { InstrumentEnvelope } from '../audio/InstrumentPackage.js';
 import { validateControllerInstance, validateControllerPreset, validateStudioPlacement } from '../controllers/ControllerModel.js';
 import type { ControllerInstance, ControllerPreset, StudioObjectPlacement } from '../controllers/ControllerModel.js';
 
@@ -49,6 +50,8 @@ export interface ProjectTrack {
   readonly sampleAssetId?: string;
   readonly sampleFileName?: string;
   readonly samplerSettings?: SamplerSettings;
+  /** Optional ADSR profile copied from an assigned generated instrument. */
+  readonly instrumentEnvelope?: InstrumentEnvelope;
   /** Per-MIDI-note asset references for a generated drum kit. */
   readonly drumKitAssetIds?: Readonly<Record<string, string>>;
   /** Root-note MIDI mappings for a generated sampled keyboard instrument. */
@@ -137,7 +140,7 @@ export interface ProjectSnapshot {
 }
 
 export type ProjectTrackPatch = Partial<
-  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'drumKitAssetIds' | 'keyboardSampleAssetIds' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
+  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'keyboardSampleAssetIds' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
 >;
 
 export interface ProjectTimingPatch {
@@ -890,6 +893,11 @@ export function validateProjectSnapshot(value: unknown): ProjectSnapshot {
       (item.keyboardSampleAssetIds !== undefined && (!isRecord(item.keyboardSampleAssetIds) || Object.entries(item.keyboardSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
       (item.keyboardSampleZones !== undefined && (!Array.isArray(item.keyboardSampleZones) || item.keyboardSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.rootNote) || (zone.rootNote as number) < 0 || (zone.rootNote as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || (zone.articulation !== undefined && zone.articulation !== 'attack' && zone.articulation !== 'sustain') || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim())) || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number)))) ||
       (item.frettedSampleAssetIds !== undefined && (!isRecord(item.frettedSampleAssetIds) || Object.entries(item.frettedSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
+      (item.instrumentEnvelope !== undefined && (!isRecord(item.instrumentEnvelope) ||
+        !finiteNumber(item.instrumentEnvelope.attackSeconds) || item.instrumentEnvelope.attackSeconds < 0.001 || item.instrumentEnvelope.attackSeconds > 5 ||
+        !finiteNumber(item.instrumentEnvelope.decaySeconds) || item.instrumentEnvelope.decaySeconds < 0.001 || item.instrumentEnvelope.decaySeconds > 5 ||
+        !finiteNumber(item.instrumentEnvelope.sustainLevel) || item.instrumentEnvelope.sustainLevel < 0 || item.instrumentEnvelope.sustainLevel > 1 ||
+        !finiteNumber(item.instrumentEnvelope.releaseSeconds) || item.instrumentEnvelope.releaseSeconds < 0.01 || item.instrumentEnvelope.releaseSeconds > 8)) ||
       (item.samplerSettings !== undefined && (!isRecord(item.samplerSettings) ||
         !finiteNumber(item.samplerSettings.startPosition) || item.samplerSettings.startPosition < 0 || item.samplerSettings.startPosition >= 1 ||
         !finiteNumber(item.samplerSettings.endPosition) || item.samplerSettings.endPosition > 1 || item.samplerSettings.endPosition <= item.samplerSettings.startPosition ||
