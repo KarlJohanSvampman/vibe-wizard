@@ -1076,7 +1076,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               projectHistory.commit(beforeEdit, project);
               const updatedTrack = project.tracks.find(track => track.id === target.id);
               if (!updatedTrack) throw new Error('Selected track could not be found.');
-              const resources = ensureTrackRuntime(updatedTrack, false);
+              const resources = ensureTrackRuntime(updatedTrack, false); resources.instrument.setInstrumentEnvelope(saved.instrument.envelope);
               if (audioReady) {
                 const mapped = await Promise.all(saved.instrument.zones.map(async zone => {
                   const asset = await sampleAssets.load(zone.assetId);
@@ -2240,7 +2240,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id);
                 if (!track) throw new Error('Drum track disappeared while the kit was generating.');
-                const resources = ensureTrackRuntime(track, false);
+                const resources = ensureTrackRuntime(track, false); resources.instrument.setInstrumentEnvelope(entry.instrument.envelope);
                 if (audioReady) {
                   await resources.instrument.loadDrumKitSamples(generated.instrument.zones.map(zone => ({
                     pitch: zone.rootNote,
