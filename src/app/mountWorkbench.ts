@@ -2240,7 +2240,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id);
                 if (!track) throw new Error('Drum track disappeared while the kit was generating.');
-                const resources = ensureTrackRuntime(track, false); resources.instrument.setInstrumentEnvelope(entry.instrument.envelope);
+                const resources = ensureTrackRuntime(track, false); resources.instrument.setInstrumentEnvelope(generated.instrument.envelope);
                 if (audioReady) {
                   await resources.instrument.loadDrumKitSamples(generated.instrument.zones.map(zone => ({
                     pitch: zone.rootNote,
@@ -2305,7 +2305,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                 const keyboardSampleAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
                 const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup }));
-                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: entry.instrument.envelope }); projectHistory.commit(beforeEdit, project);
+                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: generated.instrument.envelope }); projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared while samples were generating.');
                 const resources = ensureTrackRuntime(track, false);
                 if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
