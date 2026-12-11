@@ -163,6 +163,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     if (track.instrumentType === 'sampler') {
       instrument.setSamplerSettings(track.samplerSettings ?? DEFAULT_SAMPLER_SETTINGS);
     }
+    instrument.setInstrumentEnvelope(track.instrumentEnvelope);
     const bus = rack.add(new TrackAudioBus('track-bus-' + track.id, audioRuntime));
     parameterBus.registerTarget(instrument);
     parameterBus.registerTarget(bus);
@@ -1068,7 +1069,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                   rootNote: zone.rootNote, assetId: zone.assetId,
                   lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup,
                 })),
-              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping } : { frettedSampleAssetIds: mapping };
+                instrumentEnvelope: saved.instrument.envelope,
+              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping } : { frettedSampleAssetIds: mapping, instrumentEnvelope: saved.instrument.envelope };
               const beforeEdit = project;
               project = updateProjectTrack(project, target.id, patch);
               projectHistory.commit(beforeEdit, project);
@@ -2254,7 +2256,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           libraryLoad.addEventListener('click', () => { void (async () => { try {
             const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved drum kit was not found.');
             const drumKitAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
-            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { drumKitAssetIds }); projectHistory.commit(beforeEdit, project);
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { drumKitAssetIds, instrumentEnvelope: entry.instrument.envelope }); projectHistory.commit(beforeEdit, project);
             const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Drum track disappeared.');
             const resources = ensureTrackRuntime(track, false);
             if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { pitch: zone.rootNote, data: asset.data }; })); await resources.instrument.loadDrumKitSamples(mapped); }
@@ -2290,7 +2292,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                 const keyboardSampleAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
                 const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup }));
-                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones }); projectHistory.commit(beforeEdit, project);
+                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: entry.instrument.envelope }); projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared while samples were generating.');
                 const resources = ensureTrackRuntime(track, false);
                 if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
@@ -2326,7 +2328,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           libraryLoad.addEventListener('click', () => { void (async () => { try {
             const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved guitar was not found.');
             const frettedSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds, instrumentEnvelope: entry.instrument.envelope }); projectHistory.commit(beforeEdit, project);
             const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Guitar track disappeared.');
             const resources = ensureTrackRuntime(track, false);
             if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, data: asset.data }; })); await resources.instrument.loadFrettedSamples(mapped); }
