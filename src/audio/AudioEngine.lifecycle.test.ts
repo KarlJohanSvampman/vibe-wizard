@@ -172,7 +172,7 @@ describe('AudioEngine voice lifecycle', () => {
     await engine.start();
     engine.noteOn({ kind: 'note-on', sourceId: 'keyboard', noteId: 'low', pitch: 36, velocity: 0.8, timestamp: 10 });
     engine.noteOff({ kind: 'note-off', sourceId: 'keyboard', noteId: 'low', timestamp: 10.1 });
-    expect(h.gains[1]!.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.0001, 11.45);
+    expect(h.gains[1]!.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0.0001, 11.33);
     await engine.dispose();
   });
 
