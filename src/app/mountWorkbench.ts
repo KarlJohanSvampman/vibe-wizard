@@ -1133,7 +1133,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               await refreshInstrumentLibrary();
             } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not duplicate instrument.'; }
           })(); });
-          actions.append(assign, preview, editTags, editCollections, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
+          actions.append(assign, preview, editTags, editCollections, editEnvelope, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
         }
         libraryStatus.textContent = filtered.length + ' saved instrument' + (filtered.length === 1 ? '' : 's') + (query ? ' matching your search.' : '.');
       } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not load instrument library.'; }
