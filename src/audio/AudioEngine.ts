@@ -464,7 +464,7 @@ export class AudioEngine implements RackModule {
       oneShot,
       releaseSeconds: this.instrumentType === 'piano'
         ? 0.45 + (1 - clamp((pitch - 28) / 60, 0, 1)) * 0.9
-        : this.instrumentType === 'fretted' ? 0.12 : 0.14,
+        : 0.14,
       samplerEnvelope,
       remainingSources: sources.length,
     };
