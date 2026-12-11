@@ -1,6 +1,6 @@
 import type { AudioGenerationProvider } from '../ai/AudioGenerationProvider.js';
 import type { AudioAssetStore, AudioSampleAsset } from './AudioAssetStore.js';
-import type { InstrumentPackage, InstrumentSampleZone } from './InstrumentPackage.js';
+import type { InstrumentEnvelope, InstrumentPackage, InstrumentSampleZone } from './InstrumentPackage.js';
 import { validateInstrumentPackage } from './InstrumentPackage.js';
 
 export const FRETTED_OPEN_STRING_NOTES = [40, 45, 50, 55, 59, 64] as const;
@@ -11,6 +11,8 @@ export interface FrettedInstrumentGenerationOptions {
   readonly name: string;
   readonly prompt: string;
   readonly durationSeconds?: number;
+  /** Optional custom ADSR; otherwise a natural plucked-string profile is assigned. */
+  readonly envelope?: InstrumentEnvelope;
 }
 export interface FrettedInstrumentProgress { readonly completed: number; readonly total: number; readonly message: string; }
 export interface GeneratedFrettedInstrument {
@@ -56,7 +58,9 @@ export async function generateFrettedInstrument(
     }
     const instrument: InstrumentPackage = {
       schemaVersion: 1, id: options.id, name, prompt, family: 'fretted', controller: 'guitar-fretboard',
-      noteMin: 35, noteMax: 83, velocityLayers: 1, zones, createdAt: new Date().toISOString(), generator: provider.id,
+      noteMin: 35, noteMax: 83, velocityLayers: 1, zones,
+      envelope: options.envelope ?? { attackSeconds: 0.004, decaySeconds: 0.42, sustainLevel: 0.32, releaseSeconds: 0.18 },
+      createdAt: new Date().toISOString(), generator: provider.id,
     };
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Generated fretted instrument is invalid: ' + errors.join(' '));
