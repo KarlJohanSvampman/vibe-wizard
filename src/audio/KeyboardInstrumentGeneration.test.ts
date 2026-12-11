@@ -20,14 +20,17 @@ describe('keyboard instrument generation', () => {
     const store = new MemoryAudioAssetStore();
     const result = await generateKeyboardInstrument(fakeProvider(), store, { id: 'keys-1', name: 'Felt piano', prompt: 'Warm felt piano with soft attack' });
     expect(KEYBOARD_SAMPLE_ROOT_NOTES).toEqual([36, 42, 48, 54, 60, 66, 72, 78, 84, 90]);
-    expect(result.instrument.zones).toHaveLength(60);
+    expect(result.instrument.zones).toHaveLength(90);
     expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1)).toMatchObject({ rootNote: 60, lowNote: 57, highNote: 62, highVelocity: 42, articulation: 'sustain' });
-    expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(6);
-    expect(result.instrument.zones.filter(zone => zone.rootNote === 60 && zone.articulation === 'attack')).toHaveLength(3);
+    expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(9);
+    const attacks = result.instrument.zones.filter(zone => zone.rootNote === 60 && zone.articulation === 'attack');
+    expect(attacks).toHaveLength(6);
+    expect(new Set(attacks.map(zone => zone.roundRobinGroup)).size).toBe(3);
+    expect(attacks.filter(zone => zone.lowVelocity === 1).map(zone => zone.id)).toHaveLength(2);
     expect(result.instrument.zones.filter(zone => zone.rootNote === 60 && zone.articulation === 'sustain')).toHaveLength(3);
     expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 85)?.highVelocity).toBe(127);
-    expect(result.assets).toHaveLength(60);
-    expect(await store.list()).toHaveLength(60);
+    expect(result.assets).toHaveLength(90);
+    expect(await store.list()).toHaveLength(90);
   });
   it('cleans up saved samples if a later note fails', async () => {
     const store = new MemoryAudioAssetStore();
