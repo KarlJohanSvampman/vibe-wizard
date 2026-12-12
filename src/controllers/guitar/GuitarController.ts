@@ -121,13 +121,13 @@ export class GuitarController {
     if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) return undefined;
     const pitch = this.selectedChord.stringNotes[stringIndex] ?? undefined;
     if (pitch === undefined) return undefined;
-    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.085 : 0.34);
+    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.075 : 0.34, this.palmMuted ? 0.035 : 0.14);
     return pitch;
   }
   pluckFret(stringIndex: number, fret: number, intensity = 0.7, timestamp = this.now()): number {
     this.setFret(stringIndex, fret);
     const pitch = this.noteAt(stringIndex, fret);
-    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.085 : 0.34);
+    this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.075 : 0.34, this.palmMuted ? 0.035 : 0.14);
     return pitch;
   }
   /** Strum across the strings, emitting only chord-voiced, non-muted strings. */
@@ -136,18 +136,18 @@ export class GuitarController {
     const indexes = direction === 'down' ? [0, 1, 2, 3, 4, 5] : [5, 4, 3, 2, 1, 0];
     const active = indexes.map(index => ({ index, pitch: chordToPlay.stringNotes[index] })).filter((item): item is { index: number; pitch: number } => item.pitch !== null);
     const spread = 0.009 + (1 - safe) * 0.018;
-    active.forEach((item, index) => this.emitPluck(item.pitch, Math.max(0.04, safe * (1 - index * 0.055)), timestamp + index * spread, this.palmMuted ? 0.075 : 0.24 + safe * 0.12));
+    active.forEach((item, index) => this.emitPluck(item.pitch, Math.max(0.04, safe * (1 - index * 0.055)), timestamp + index * spread, this.palmMuted ? 0.075 : 0.24 + safe * 0.12, this.palmMuted ? 0.035 : 0.14));
     return active.map(item => item.pitch);
   }
   stopAll(timestamp = this.now()): void {
     for (const noteId of this.activeNotes) this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId, timestamp });
     this.activeNotes.clear();
   }
-  private emitPluck(pitch: number, velocity: number, timestamp: number, duration: number): void {
+  private emitPluck(pitch: number, velocity: number, timestamp: number, duration: number, releaseSeconds: number): void {
     const noteId = 'guitar-string-' + (++this.noteSequence);
     this.activeNotes.add(noteId);
     this.options.emit({ kind: 'note-on', sourceId: this.options.sourceId, noteId, pitch, velocity, timestamp });
-    this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId, timestamp: timestamp + duration });
+    this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId, timestamp: timestamp + duration, releaseSeconds });
     this.activeNotes.delete(noteId);
   }
 }

@@ -569,7 +569,7 @@ export class AudioEngine implements RackModule {
       return;
     }
 
-    const release = Math.max(0.015, releaseSeconds ?? voice.samplerEnvelope?.releaseSeconds ?? voice.releaseSeconds);
+    const release = Math.max(0.015, releaseSeconds ?? event.releaseSeconds ?? voice.samplerEnvelope?.releaseSeconds ?? voice.releaseSeconds);
     voice.envelope.gain.cancelScheduledValues(releaseTime);
     const samplerEnvelope = voice.samplerEnvelope;
     const instrumentEnvelope = voice.instrumentEnvelope;
