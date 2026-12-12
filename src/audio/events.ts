@@ -15,6 +15,8 @@ export interface NoteOffEvent {
   readonly sourceId: string;
   readonly noteId: string;
   readonly timestamp: number;
+  /** Optional per-note release override, in seconds. */
+  readonly releaseSeconds?: number;
 }
 
 export interface ControlSignal {
