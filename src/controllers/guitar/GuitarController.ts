@@ -60,6 +60,7 @@ export class GuitarController {
   readonly chords: GuitarChord[] = [GUITAR_CHORD_LIBRARY[0]!, GUITAR_CHORD_LIBRARY[1]!, GUITAR_CHORD_LIBRARY[2]!, GUITAR_CHORD_LIBRARY[3]!, GUITAR_CHORD_LIBRARY[4]!, GUITAR_CHORD_LIBRARY[5]!];
   private selectedButtonIndex = 0;
   private activeNotes = new Set<string>();
+  private readonly heldFrettedNotes = new Map<number, { noteId: string; fret: number; pitch: number }>();
   private swipeStart?: { x: number; y: number; time: number };
   private noteSequence = 0;
   private readonly openStringTuning = [40, 45, 50, 55, 59, 64] as const;
@@ -130,6 +131,53 @@ export class GuitarController {
     this.emitPluck(pitch, Math.min(1, Math.max(0.05, intensity)), timestamp, this.palmMuted ? 0.075 : 0.34, this.palmMuted ? 0.035 : 0.14);
     return pitch;
   }
+  /** Start a sustained fretted note that can be changed with hammer-ons or pull-offs. */
+  holdFrettedNote(stringIndex: number, fret: number, intensity = 0.7, timestamp = this.now()): number {
+    this.validateStringAndFret(stringIndex, fret);
+    this.releaseFrettedString(stringIndex, timestamp);
+    const pitch = this.noteAt(stringIndex, fret);
+    const noteId = 'guitar-legato-' + (++this.noteSequence);
+    this.heldFrettedNotes.set(stringIndex, { noteId, fret, pitch });
+    this.activeNotes.add(noteId);
+    this.options.emit({ kind: 'note-on', sourceId: this.options.sourceId, noteId, pitch, velocity: Math.min(1, Math.max(0.05, intensity)), timestamp });
+    this.setFret(stringIndex, fret);
+    return pitch;
+  }
+
+  /** Change to a higher fret on the same sounding string without a new pluck. */
+  hammerOn(stringIndex: number, fret: number, intensity = 0.62, timestamp = this.now()): number | undefined {
+    const current = this.heldFrettedNotes.get(stringIndex);
+    if (!current || fret <= current.fret) return undefined;
+    return this.transitionFrettedNote(stringIndex, fret, intensity, timestamp);
+  }
+
+  /** Return to a lower fret on the same sounding string without a new pluck. */
+  pullOff(stringIndex: number, fret: number, intensity = 0.56, timestamp = this.now()): number | undefined {
+    const current = this.heldFrettedNotes.get(stringIndex);
+    if (!current || fret >= current.fret) return undefined;
+    return this.transitionFrettedNote(stringIndex, fret, intensity, timestamp);
+  }
+
+  /** Release a sustained legato note when the fretting hand leaves the string. */
+  releaseFrettedString(stringIndex: number, timestamp = this.now()): void {
+    const current = this.heldFrettedNotes.get(stringIndex);
+    if (!current) return;
+    this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId: current.noteId, timestamp, releaseSeconds: this.palmMuted ? 0.035 : 0.14 });
+    this.activeNotes.delete(current.noteId);
+    this.heldFrettedNotes.delete(stringIndex);
+  }
+
+  private transitionFrettedNote(stringIndex: number, fret: number, intensity: number, timestamp: number): number {
+    this.validateStringAndFret(stringIndex, fret);
+    this.releaseFrettedString(stringIndex, timestamp);
+    return this.holdFrettedNote(stringIndex, fret, intensity, timestamp);
+  }
+
+  private validateStringAndFret(stringIndex: number, fret: number): void {
+    if (!Number.isInteger(stringIndex) || stringIndex < 0 || stringIndex > 5) throw new Error('Guitar string must be between 0 and 5.');
+    if (!Number.isInteger(fret) || fret < 0 || fret > 24) throw new Error('Guitar fret must be between 0 and 24.');
+  }
+
   /** Strum across the strings, emitting only chord-voiced, non-muted strings. */
   strum(chordToPlay = this.selectedChord, intensity = 0.75, timestamp = this.now(), direction: 'down' | 'up' = 'down'): number[] {
     const safe = Math.min(1, Math.max(0, intensity));
