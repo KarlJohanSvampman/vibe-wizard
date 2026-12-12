@@ -190,6 +190,7 @@ export class GuitarController {
   stopAll(timestamp = this.now()): void {
     for (const noteId of this.activeNotes) this.options.emit({ kind: 'note-off', sourceId: this.options.sourceId, noteId, timestamp });
     this.activeNotes.clear();
+    this.heldFrettedNotes.clear();
   }
   private emitPluck(pitch: number, velocity: number, timestamp: number, duration: number, releaseSeconds: number): void {
     const noteId = 'guitar-string-' + (++this.noteSequence);
