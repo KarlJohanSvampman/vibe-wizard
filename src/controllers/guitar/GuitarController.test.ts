@@ -67,7 +67,7 @@ describe('GuitarController Guitar-Hero chord voicings', () => {
     guitar.setPalmMuted(true);
     guitar.pluckString(0, 0.7, 4);
     expect(emit.mock.calls[0]?.[0]).toMatchObject({ kind: 'note-on', velocity: 0.7, timestamp: 4 });
-    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 4.085 });
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 4.075, releaseSeconds: 0.035 });
   });
   it('provides a broad chord library with explicit six-string voicings', () => {
     const guitar = new GuitarController({ sourceId: 'g', emit: () => undefined });
@@ -76,5 +76,18 @@ describe('GuitarController Guitar-Hero chord voicings', () => {
       expect(item.stringNotes).toHaveLength(6);
       expect(item.midiNotes).toEqual(item.stringNotes.filter(note => note !== null));
     }
+  });
+});
+
+
+describe('GuitarController articulation release', () => {
+  it('uses a short release for palm-muted plucks and a longer release when open', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 1 });
+    guitar.pluckString(0, 0.7, 1);
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', releaseSeconds: 0.14 });
+    guitar.setPalmMuted(true);
+    guitar.pluckString(0, 0.7, 2);
+    expect(emit.mock.calls[3]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 2.075, releaseSeconds: 0.035 });
   });
 });
