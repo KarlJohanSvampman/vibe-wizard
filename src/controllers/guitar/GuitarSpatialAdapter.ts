@@ -143,7 +143,7 @@ export class GuitarSpatialAdapter {
     }
   }
 
-  private releaseLegatoGesture(time?: number): void {
+  private releaseLegatoGesture(time = performance.now() / 1000): void {
     if (this.activeFrettedString === undefined) return;
     this.guitar.releaseFrettedString(this.activeFrettedString, time);
     this.activeFrettedString = undefined;
