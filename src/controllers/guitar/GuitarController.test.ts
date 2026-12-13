@@ -69,6 +69,29 @@ describe('GuitarController Guitar-Hero chord voicings', () => {
     expect(emit.mock.calls[0]?.[0]).toMatchObject({ kind: 'note-on', velocity: 0.7, timestamp: 4 });
     expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 4.075, releaseSeconds: 0.035 });
   });
+  it('plays hammer-ons and pull-offs as connected same-string note transitions', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 1 });
+    expect(guitar.holdFrettedNote(0, 3, 0.8, 1)).toBe(43);
+    expect(guitar.hammerOn(0, 5, 0.6, 1.1)).toBe(45);
+    expect(guitar.pullOff(0, 2, 0.5, 1.2)).toBe(42);
+    const events = emit.mock.calls.map(call => call[0]);
+    expect(events.filter(event => event.kind === 'note-on').map(event => event.pitch)).toEqual([43, 45, 42]);
+    expect(events.filter(event => event.kind === 'note-off')).toHaveLength(2);
+    expect(events.filter(event => event.kind === 'note-off').every(event => event.timestamp === 1.1 || event.timestamp === 1.2)).toBe(true);
+    expect(guitar.getFret(0)).toBe(2);
+    guitar.releaseFrettedString(0, 1.3);
+    expect(emit.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'note-off', timestamp: 1.3 });
+  });
+
+  it('rejects legato transitions without a held note or in the wrong fret direction', () => {
+    const guitar = new GuitarController({ sourceId: 'g', emit: () => undefined });
+    expect(guitar.hammerOn(0, 2)).toBeUndefined();
+    guitar.holdFrettedNote(0, 5);
+    expect(guitar.hammerOn(0, 4)).toBeUndefined();
+    expect(guitar.pullOff(0, 6)).toBeUndefined();
+  });
+
   it('provides a broad chord library with explicit six-string voicings', () => {
     const guitar = new GuitarController({ sourceId: 'g', emit: () => undefined });
     expect(guitar.chordLibrary.length).toBeGreaterThanOrEqual(20);
