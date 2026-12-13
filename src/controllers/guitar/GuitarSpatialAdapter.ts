@@ -20,6 +20,8 @@ export class GuitarSpatialAdapter {
   private previousRight?: Vector3;
   private previousTime = 0;
   private lastChordIndex = -1;
+  private activeFrettedString?: number;
+  private activeFret?: number;
   private readonly stopFrame: () => void;
   private readonly stopVisibility: () => void;
 
@@ -33,7 +35,9 @@ export class GuitarSpatialAdapter {
   }
 
   dispose(): void {
-    this.stopFrame(); this.stopVisibility(); this.world.scene.remove(this.root);
+    this.stopFrame(); this.stopVisibility();
+    if (this.activeFrettedString !== undefined) this.guitar.releaseFrettedString(this.activeFrettedString);
+    this.world.scene.remove(this.root);
     for (const geometry of this.ownedGeometries) geometry.dispose();
     for (const material of this.ownedMaterials) material.dispose();
     this.ownedGeometries.length = 0; this.ownedMaterials.length = 0;
@@ -94,6 +98,58 @@ export class GuitarSpatialAdapter {
     strumGuide.name = 'guitar-strum-zone';
   }
 
+  /**
+   * The left index finger acts as a fretting hand on the neck. Moving toward
+   * the guitar body raises the fret (hammer-on); moving toward the nut lowers
+   * it (pull-off). Leaving the neck releases the sustained note.
+   */
+  private updateLegatoGesture(local: Vector3, time: number): void {
+    const onNeck = Math.abs(local.x) < 0.066 && local.y >= 0.055 && local.y <= 0.82
+      && local.z >= 0.015 && local.z <= 0.16;
+    if (!onNeck) { this.releaseLegatoGesture(time); return; }
+
+    const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
+    const stringX = (stringIndex - 2.5) * 0.018;
+    if (Math.abs(local.x - stringX) > 0.012) { this.releaseLegatoGesture(time); return; }
+
+    const fretCenters = [0.79];
+    for (let fret = 1; fret <= 8; fret += 1) {
+      fretCenters.push(0.79 - 0.72 * (1 - Math.pow(2, -fret / 12)) / (1 - Math.pow(2, -8 / 12)));
+    }
+    let fret = 0;
+    for (let index = 1; index < fretCenters.length; index += 1) {
+      if (Math.abs(local.y - fretCenters[index]!) < Math.abs(local.y - fretCenters[fret]!)) fret = index;
+    }
+    if (Math.abs(local.y - fretCenters[fret]!) > 0.075) { this.releaseLegatoGesture(time); return; }
+
+    if (this.activeFrettedString !== stringIndex || this.activeFret === undefined) {
+      this.releaseLegatoGesture(time);
+      const pitch = this.guitar.holdFrettedNote(stringIndex, fret, 0.68, time);
+      this.activeFrettedString = stringIndex;
+      this.activeFret = fret;
+      this.activeStringUntil[stringIndex] = time + 0.14;
+      this.onStrum?.('Fretted string ' + (stringIndex + 1) + ' · fret ' + fret + ' · MIDI ' + pitch);
+      return;
+    }
+    if (fret === this.activeFret) return;
+    const pitch = fret > this.activeFret
+      ? this.guitar.hammerOn(stringIndex, fret, 0.62, time)
+      : this.guitar.pullOff(stringIndex, fret, 0.56, time);
+    if (pitch !== undefined) {
+      const articulation = fret > this.activeFret ? 'Hammer-on' : 'Pull-off';
+      this.activeFret = fret;
+      this.activeStringUntil[stringIndex] = time + 0.14;
+      this.onStrum?.(articulation + ' · fret ' + fret + ' · MIDI ' + pitch);
+    }
+  }
+
+  private releaseLegatoGesture(time = performance.now() / 1000): void {
+    if (this.activeFrettedString === undefined) return;
+    this.guitar.releaseFrettedString(this.activeFrettedString, time);
+    this.activeFrettedString = undefined;
+    this.activeFret = undefined;
+  }
+
   private update(frame: XRFrame, time: number): void {
     this.world.player.head.getWorldPosition(this.head);
     this.world.player.head.getWorldDirection(this.forward); this.forward.y = 0;
@@ -130,6 +186,7 @@ export class GuitarSpatialAdapter {
           if (d < distance) { distance = d; nearest = index; }
         });
         if (nearest >= 0) {
+          this.releaseLegatoGesture();
           if (nearest !== this.lastChordIndex) {
             this.lastChordIndex = nearest;
             this.guitar.holdFret(nearest);
@@ -137,10 +194,11 @@ export class GuitarSpatialAdapter {
           }
         } else {
           this.lastChordIndex = -1;
+          this.updateLegatoGesture(local, time);
         }
       }
     }
-    if (!leftPoseFound) this.lastChordIndex = -1;
+    if (!leftPoseFound) { this.lastChordIndex = -1; this.releaseLegatoGesture(time); }
     this.pads.forEach((pad, index) => {
       (pad.material as MeshBasicMaterial).color.setHex(index === this.guitar.selectedButton ? 0xffb347 : 0x66558a);
       pad.scale.set(1, index === this.guitar.selectedButton ? 1.22 : 1, 1);
