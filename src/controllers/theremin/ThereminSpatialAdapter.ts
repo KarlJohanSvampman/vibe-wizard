@@ -16,6 +16,7 @@ import type { ThereminController } from './ThereminController.js';
 import {
   DEFAULT_THEREMIN_VOLUME,
   normalizeThereminPoint,
+  smoothThereminPoint,
   type NormalizedThereminPoint,
   type ThereminVolumeDimensions,
 } from './ThereminSpatialMapping.js';
@@ -49,7 +50,8 @@ export class ThereminSpatialAdapter {
   private readonly volumeCenter = new Vector3();
   private readonly handWorldPosition = new Vector3();
   private readonly handLocalPosition = new Vector3();
-  private lastX = 0.5;
+  private smoothedPoint: NormalizedThereminPoint = { x: 0.5, y: 0.5 };
+  private lastEventTime?: number;
   private readonly stopXRFrame: () => void;
   private readonly stopVisibilitySubscription: () => void;
   private active = false;
@@ -141,9 +143,17 @@ export class ThereminSpatialAdapter {
       return;
     }
 
-    this.lastX = point.x;
-    this.controller.move(point.x, point.y, eventTime);
-    this.cursor.position.copy(this.handLocalPosition);
+    const deltaSeconds = this.lastEventTime === undefined ? 1 / 90 : Math.max(0, Math.min(0.1, eventTime - this.lastEventTime));
+    this.smoothedPoint = this.lastEventTime === undefined
+      ? point
+      : smoothThereminPoint(this.smoothedPoint, point, deltaSeconds);
+    this.lastEventTime = eventTime;
+    this.controller.move(this.smoothedPoint.x, this.smoothedPoint.y, eventTime);
+    this.cursor.position.set(
+      (this.smoothedPoint.x - 0.5) * this.dimensions.width,
+      (this.smoothedPoint.y - 0.5) * this.dimensions.height,
+      this.handLocalPosition.z,
+    );
     this.cursor.visible = true;
     this.cursor.children[0]?.scale.setScalar(1 + Math.sin(renderTime * 5.5) * 0.12);
 
@@ -183,7 +193,7 @@ export class ThereminSpatialAdapter {
     if (!this.active) return;
 
     this.active = false;
-    this.controller.move(this.lastX, 0, time);
+    this.lastEventTime = undefined;
     this.options.onActiveChange?.(false, undefined, time);
   }
 
