@@ -63,3 +63,19 @@ export function normalizeThereminPoint(
     y: (point.y + halfHeight) / dimensions.height,
   };
 }
+
+/** Time-based low-pass filter for XR hand tracking, independent of frame rate. */
+export function smoothThereminPoint(
+  previous: NormalizedThereminPoint,
+  target: NormalizedThereminPoint,
+  deltaSeconds: number,
+  timeConstantSeconds = 0.035,
+): NormalizedThereminPoint {
+  if (![previous.x, previous.y, target.x, target.y, deltaSeconds, timeConstantSeconds].every(Number.isFinite) ||
+      deltaSeconds <= 0 || timeConstantSeconds <= 0) return previous;
+  const amount = 1 - Math.exp(-deltaSeconds / timeConstantSeconds);
+  return {
+    x: previous.x + (target.x - previous.x) * amount,
+    y: previous.y + (target.y - previous.y) * amount,
+  };
+}
