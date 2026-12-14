@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { StudioObjectPlacement } from './ControllerModel.js';
 import { normalizeTurntableScratchPoint, resolveTurntablePinch } from './turntable/TurntableScratchMapping.js';
+import { mapStrikeVelocity } from './StrikeVelocity.js';
 
 /** Recognisable procedural studio props, plus a hand-scratchable VR turntable. */
 export class StudioSpatialAdapter {
@@ -807,7 +808,7 @@ export class StudioSpatialAdapter {
       // hand travel. A soft floor keeps gentle presses audible; fast strikes
       // reach the top of the range without being affected by frame rate.
       const downwardSpeed = previous && elapsed > 0 ? Math.max(0, (previous.y - point.y) / elapsed) : 0;
-      const velocity = Math.max(0.18, Math.min(1, 0.22 + downwardSpeed * 0.72));
+      const velocity = mapStrikeVelocity(downwardSpeed);
       this.previousFingerPositions.set(hand, point.clone());
       this.previousFingerTimes.set(hand, now);
 
