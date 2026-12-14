@@ -4,6 +4,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Vector3,
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
+import { mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
 
 /** Procedural six-string guitar prop and Quest hand-tracking interaction surface. */
 export class GuitarSpatialAdapter {
@@ -104,23 +105,11 @@ export class GuitarSpatialAdapter {
    * it (pull-off). Leaving the neck releases the sustained note.
    */
   private updateLegatoGesture(local: Vector3, time: number): void {
-    const onNeck = Math.abs(local.x) < 0.066 && local.y >= 0.055 && local.y <= 0.82
-      && local.z >= 0.015 && local.z <= 0.16;
-    if (!onNeck) { this.releaseLegatoGesture(time); return; }
-
-    const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
-    const stringX = (stringIndex - 2.5) * 0.018;
-    if (Math.abs(local.x - stringX) > 0.012) { this.releaseLegatoGesture(time); return; }
-
-    const fretCenters = [0.79];
-    for (let fret = 1; fret <= 8; fret += 1) {
-      fretCenters.push(0.79 - 0.72 * (1 - Math.pow(2, -fret / 12)) / (1 - Math.pow(2, -8 / 12)));
-    }
-    let fret = 0;
-    for (let index = 1; index < fretCenters.length; index += 1) {
-      if (Math.abs(local.y - fretCenters[index]!) < Math.abs(local.y - fretCenters[fret]!)) fret = index;
-    }
-    if (Math.abs(local.y - fretCenters[fret]!) > 0.075) { this.releaseLegatoGesture(time); return; }
+    const mapped = mapGuitarFretboardPosition(
+      local.x, local.y, local.z, this.activeFrettedString, this.activeFret,
+    );
+    if (!mapped) { this.releaseLegatoGesture(time); return; }
+    const { stringIndex, fret } = mapped;
 
     if (this.activeFrettedString !== stringIndex || this.activeFret === undefined) {
       this.releaseLegatoGesture(time);
