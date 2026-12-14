@@ -4,6 +4,7 @@ import {
   RingGeometry, SphereGeometry, Vector3, Quaternion, Raycaster, EdgesGeometry, LineBasicMaterial, LineSegments, CanvasTexture, PlaneGeometry,
 } from 'three';
 import type { StudioObjectPlacement } from './ControllerModel.js';
+import { normalizeTurntableScratchPoint, resolveTurntablePinch } from './turntable/TurntableScratchMapping.js';
 
 /** Recognisable procedural studio props, plus a hand-scratchable VR turntable. */
 export class StudioSpatialAdapter {
@@ -61,6 +62,7 @@ export class StudioSpatialAdapter {
   private readonly vrPanelState = new Map<string, boolean>([['transport', true], ['mixer', false], ['instrument', false], ['samples', false]]);
 
   private lastScratchNormalized = -1;
+  private scratchPinching = false;
   private lastScratchAt = 0;
   private readonly stopFrame: () => void;
   private readonly stopVisibility: () => void;
@@ -760,25 +762,26 @@ export class StudioSpatialAdapter {
     const index=source?.hand?.get('index-finger-tip'),thumb=source?.hand?.get('thumb-tip');
     // Scratch input is optional: losing the right hand must not silence notes
     // currently being played by the left hand (or by a controller).
-    if(!index||!thumb||!reference){this.lastScratchNormalized=-1;return;}
+    if(!index||!thumb||!reference){this.lastScratchNormalized=-1;this.scratchPinching=false;return;}
     const indexPose=frame.getPose(index,reference),thumbPose=frame.getPose(thumb,reference);
-    if(!indexPose||!thumbPose){this.lastScratchNormalized=-1;return;}
+    if(!indexPose||!thumbPose){this.lastScratchNormalized=-1;this.scratchPinching=false;return;}
     this.handWorld.set(indexPose.transform.position.x,indexPose.transform.position.y,indexPose.transform.position.z);
     this.world.player.updateMatrixWorld(true);this.world.player.localToWorld(this.handWorld);this.handLocal.copy(this.handWorld);this.root.worldToLocal(this.handLocal);
     const thumbWorld=new Vector3(thumbPose.transform.position.x,thumbPose.transform.position.y,thumbPose.transform.position.z);this.world.player.localToWorld(thumbWorld);
-    const pinching=this.handWorld.distanceTo(thumbWorld)<0.035;
-    // Scratch by pinching and moving the index finger across the vinyl surface.
+    this.scratchPinching=resolveTurntablePinch(this.handWorld.distanceTo(thumbWorld), this.scratchPinching);
+    // Scratch only while pinching on the circular record surface. The mapping
+    // rejects edge/corner and hover contacts instead of treating the platter as a square.
     const deckLocal=this.turntable.worldToLocal(this.handWorld.clone());
-    const overRecord=Math.abs(deckLocal.x)<0.3&&Math.abs(deckLocal.z)<0.3&&deckLocal.y>0.08&&deckLocal.y<0.22;
-    if(pinching&&overRecord){
-      const normalized=Math.max(0,Math.min(1,(deckLocal.x+0.3)/0.6));
+    const normalized=this.scratchPinching ? normalizeTurntableScratchPoint(deckLocal) : null;
+    if(normalized !== null){
       const now=performance.now();
-      // Avoid restarting the audio source on every XR frame; update the scrub position
-      // only after a meaningful platter movement and at a bounded rate.
+      // Bound source restarts and ignore tiny tracking fluctuations.
       if(Math.abs(normalized-this.lastScratchNormalized)>0.012 && now-this.lastScratchAt>=40){
         this.onScratch?.(normalized);this.lastScratchNormalized=normalized;this.lastScratchAt=now;
       }
-    } else if(!pinching) this.lastScratchNormalized=-1;
+    } else if(!this.scratchPinching || !normalizeTurntableScratchPoint(deckLocal)) {
+      this.lastScratchNormalized=-1;
+    }
     // No freehand object dragging: instrument models stay docked and stable.
   }
 
