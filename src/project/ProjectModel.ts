@@ -52,8 +52,10 @@ export interface ProjectTrack {
   readonly samplerSettings?: SamplerSettings;
   /** Optional ADSR profile copied from an assigned generated instrument. */
   readonly instrumentEnvelope?: InstrumentEnvelope;
-  /** Per-MIDI-note asset references for a generated drum kit. */
+  /** Per-MIDI-note asset references for legacy one-sample-per-pad drum kits. */
   readonly drumKitAssetIds?: Readonly<Record<string, string>>;
+  /** Velocity-layered and round-robin drum zones; takes precedence over legacy mappings. */
+  readonly drumKitSampleZones?: readonly { readonly pitch: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number; readonly roundRobinGroup?: string }[];
   /** Root-note MIDI mappings for a generated sampled keyboard instrument. */
   readonly keyboardSampleAssetIds?: Readonly<Record<string, string>>;
   readonly keyboardSampleZones?: readonly { readonly rootNote: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number; readonly articulation?: 'attack' | 'sustain'; readonly roundRobinGroup?: string }[];
@@ -140,7 +142,7 @@ export interface ProjectSnapshot {
 }
 
 export type ProjectTrackPatch = Partial<
-  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'keyboardSampleAssetIds' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
+  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
 >;
 
 export interface ProjectTimingPatch {
@@ -890,6 +892,7 @@ export function validateProjectSnapshot(value: unknown): ProjectSnapshot {
       (item.sampleAssetId !== undefined && typeof item.sampleAssetId !== 'string') ||
       (item.sampleFileName !== undefined && typeof item.sampleFileName !== 'string') ||
       (item.drumKitAssetIds !== undefined && (!isRecord(item.drumKitAssetIds) || Object.entries(item.drumKitAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
+      (item.drumKitSampleZones !== undefined && (!Array.isArray(item.drumKitSampleZones) || item.drumKitSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.pitch) || (zone.pitch as number) < 0 || (zone.pitch as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number) || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim()))))) ||
       (item.keyboardSampleAssetIds !== undefined && (!isRecord(item.keyboardSampleAssetIds) || Object.entries(item.keyboardSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
       (item.keyboardSampleZones !== undefined && (!Array.isArray(item.keyboardSampleZones) || item.keyboardSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.rootNote) || (zone.rootNote as number) < 0 || (zone.rootNote as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || (zone.articulation !== undefined && zone.articulation !== 'attack' && zone.articulation !== 'sustain') || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim())) || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number)))) ||
       (item.frettedSampleAssetIds !== undefined && (!isRecord(item.frettedSampleAssetIds) || Object.entries(item.frettedSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||

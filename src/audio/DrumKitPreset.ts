@@ -37,6 +37,10 @@ export interface DrumKitGenerationPlan {
     readonly label: string;
     readonly midiNote: number;
     readonly prompt: string;
+    readonly lowVelocity: number;
+    readonly highVelocity: number;
+    readonly roundRobinGroup: string;
+    readonly take: number;
   }[];
 }
 
@@ -45,27 +49,35 @@ export function createDrumKitGenerationPlan(
   kitName: string,
   stylePrompt: string,
   pads: readonly DrumPadDefinition[] = DEFAULT_DRUM_PADS,
+  velocityLayers = 3,
+  roundRobinTakes = 2,
 ): DrumKitGenerationPlan {
   const name = kitName.trim();
   const style = stylePrompt.trim();
   if (!name || name.length > 100) throw new Error('Kit name must contain 1–100 characters.');
   if (!style || style.length > 1000) throw new Error('Drum sound prompt must contain 1–1000 characters.');
   if (!pads.length || pads.length > 64) throw new Error('A drum kit must contain between 1 and 64 pads.');
+  if (!Number.isInteger(velocityLayers) || velocityLayers < 1 || velocityLayers > 4) throw new Error('Drum velocity layers must be between 1 and 4.');
+  if (!Number.isInteger(roundRobinTakes) || roundRobinTakes < 1 || roundRobinTakes > 4) throw new Error('Drum round-robin takes must be between 1 and 4.');
   const ids = new Set<string>();
   const notes = new Set<number>();
-  const planned = pads.map(pad => {
+  const planned = pads.flatMap(pad => {
     if (!pad.id.trim() || ids.has(pad.id)) throw new Error('Drum pad IDs must be unique and non-empty.');
     if (!Number.isInteger(pad.midiNote) || pad.midiNote < 0 || pad.midiNote > 127 || notes.has(pad.midiNote)) {
       throw new Error('Drum pad MIDI notes must be unique integers from 0 to 127.');
     }
     ids.add(pad.id);
     notes.add(pad.midiNote);
-    return {
-      padId: pad.id,
-      label: pad.label,
-      midiNote: pad.midiNote,
-      prompt: style + ', ' + pad.promptHint + '. Create a single isolated one-shot hit, no beat, no loop, no other instruments.',
-    };
+    return Array.from({ length: velocityLayers * roundRobinTakes }, (_, index) => {
+      const layer = Math.floor(index / roundRobinTakes);
+      const take = index % roundRobinTakes;
+      const lowVelocity = Math.floor(layer * 127 / velocityLayers) + 1;
+      const highVelocity = Math.floor((layer + 1) * 127 / velocityLayers);
+      const dynamics = layer === 0 ? 'soft low-velocity performance' : layer === velocityLayers - 1 ? 'hard high-velocity performance' : 'medium-velocity performance';
+      const roundRobinGroup = 'drum-' + pad.id + '-v' + layer;
+      return { padId: pad.id, label: pad.label, midiNote: pad.midiNote, lowVelocity, highVelocity, roundRobinGroup, take: take + 1,
+        prompt: style + ', ' + pad.promptHint + ', ' + dynamics + ', alternate take ' + (take + 1) + '. Create a single isolated one-shot hit, no beat, no loop, no other instruments.' };
+    });
   });
   return { kitName: name, stylePrompt: style, pads: planned };
 }

@@ -233,11 +233,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       }));
       await resources.instrument.loadFrettedSamples(mapped);
     }
-    if (track.instrumentType === 'drums' && track.drumKitAssetIds && !resources.instrument.hasDrumKitSamples) {
-      const mapped = await Promise.all(Object.entries(track.drumKitAssetIds).map(async ([pitch, assetId]) => {
-        const asset = await sampleAssets.load(assetId);
-        if (!asset) throw new Error('Missing drum sample asset for MIDI note ' + pitch + '.');
-        return { pitch: Number(pitch), data: asset.data };
+    if (track.instrumentType === 'drums' && (track.drumKitSampleZones?.length || track.drumKitAssetIds) && !resources.instrument.hasDrumKitSamples) {
+      const zones = track.drumKitSampleZones ?? Object.entries(track.drumKitAssetIds ?? {}).map(([pitch, assetId]) => ({ pitch: Number(pitch), assetId, lowVelocity: 1, highVelocity: 127 }));
+      const mapped = await Promise.all(zones.map(async zone => {
+        const asset = await sampleAssets.load(zone.assetId);
+        if (!asset) throw new Error('Missing drum sample asset for MIDI note ' + zone.pitch + '.');
+        return { pitch: zone.pitch, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: asset.data };
       }));
       await resources.instrument.loadDrumKitSamples(mapped);
     }
@@ -1070,7 +1071,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                   lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup,
                 })),
                 instrumentEnvelope: saved.instrument.envelope,
-              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping } : { frettedSampleAssetIds: mapping, instrumentEnvelope: saved.instrument.envelope };
+              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping, drumKitSampleZones: saved.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })) } : { frettedSampleAssetIds: mapping, instrumentEnvelope: saved.instrument.envelope };
               const beforeEdit = project;
               project = updateProjectTrack(project, target.id, patch);
               projectHistory.commit(beforeEdit, project);
@@ -2235,8 +2236,9 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 await instrumentLibrary.save(generated.instrument, ['generated', 'drum-kit']);
                 const drumKitAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
+                const drumKitSampleZones = generated.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
                 const beforeEdit = project;
-                project = updateProjectTrack(project, selectedTrack.id, { drumKitAssetIds });
+                project = updateProjectTrack(project, selectedTrack.id, { drumKitAssetIds, drumKitSampleZones });
                 projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id);
                 if (!track) throw new Error('Drum track disappeared while the kit was generating.');
