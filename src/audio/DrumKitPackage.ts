@@ -54,7 +54,8 @@ export async function assembleDrumKitPackage(
 
   const loaded = await Promise.all(plan.pads.map(async pad => {
     const assignments = byPad.get(pad.padId) ?? [];
-    const assignment = assignments.find(item => (item.lowVelocity ?? 1) === pad.lowVelocity && (item.highVelocity ?? 127) === pad.highVelocity && (item.roundRobinGroup ?? '') === pad.roundRobinGroup) ?? assignments.shift();
+    const matchIndex = assignments.findIndex(item => (item.lowVelocity ?? 1) === pad.lowVelocity && (item.highVelocity ?? 127) === pad.highVelocity && (item.roundRobinGroup ?? '') === pad.roundRobinGroup);
+    const assignment = matchIndex >= 0 ? assignments.splice(matchIndex, 1)[0] : assignments.length === 1 && assignments[0]!.lowVelocity === undefined ? assignments[0] : assignments.shift();
     if (!assignment) throw new Error('Missing generated audio for ' + pad.label + ' velocity ' + pad.lowVelocity + '–' + pad.highVelocity + '.');
     const asset = await store.load(assignment.assetId);
     if (!asset) throw new Error('Audio asset not found for ' + pad.label + ': ' + assignment.assetId);
