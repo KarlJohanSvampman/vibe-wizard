@@ -39,8 +39,12 @@ export async function assembleDrumKitPackage(
   if (!id || id.length > 120) throw new Error('Drum kit ID must contain 1–120 characters.');
   const plan = createDrumKitGenerationPlan(options.kitName, options.stylePrompt, options.pads ?? DEFAULT_DRUM_PADS);
   const byPad = new Map<string, DrumKitAssetInput[]>();
+  const assignmentKeys = new Set<string>();
   for (const item of options.assets) {
     if (!item.padId.trim() || !item.assetId.trim()) throw new Error('Each drum pad asset needs a pad ID and asset ID.');
+    const assignmentKey = item.padId + ':' + item.assetId;
+    if (assignmentKeys.has(assignmentKey)) throw new Error('Duplicate drum sample assignment: ' + item.padId);
+    assignmentKeys.add(assignmentKey);
     const entries = byPad.get(item.padId) ?? [];
     entries.push(item);
     byPad.set(item.padId, entries);
@@ -85,5 +89,5 @@ export async function assembleDrumKitPackage(
   };
   const errors = validateInstrumentPackage(instrument);
   if (errors.length) throw new Error('Assembled drum kit is invalid: ' + errors.join(' '));
-  return { instrument, assets: loaded.map(item => item.asset) };
+  return { instrument, assets: [...new Map(loaded.map(item => [item.asset.id, item.asset])).values()] };
 }
