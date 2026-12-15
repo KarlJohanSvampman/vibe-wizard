@@ -68,7 +68,8 @@ export class AudioEngine implements RackModule {
   private synthCutoff = 12000;
   private synthResonance = 0.7;
   private sampleBuffer: AudioBuffer | undefined;
-  private readonly drumSampleBuffers = new Map<number, AudioBuffer>();
+  private readonly drumSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer }[]>();
+  private readonly drumRoundRobinCounters = new Map<string, number>();
   private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
   private readonly keyboardRoundRobinCounters = new Map<string, number>();
   private readonly frettedSampleBuffers = new Map<number, AudioBuffer>();
@@ -181,18 +182,25 @@ export class AudioEngine implements RackModule {
   }
 
   /** Decode independently mapped one-shot drum samples on the shared project AudioContext. */
-  async loadDrumKitSamples(samples: readonly { pitch: number; data: ArrayBuffer }[]): Promise<void> {
+  async loadDrumKitSamples(samples: readonly { pitch: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; roundRobinGroup?: string }[]): Promise<void> {
     if (this.instrumentType !== 'drums') throw new Error('Drum kit samples can only be loaded into a drum instrument.');
     const context = this.runtime.requireContext();
     const decoded = await Promise.all(samples.map(async sample => {
+      const lowVelocity = sample.lowVelocity ?? 1, highVelocity = sample.highVelocity ?? 127;
       if (!Number.isInteger(sample.pitch) || sample.pitch < 0 || sample.pitch > 127) throw new Error('Drum sample MIDI pitch must be between 0 and 127.');
-      return [sample.pitch, await context.decodeAudioData(sample.data.slice(0))] as const;
+      if (!Number.isInteger(lowVelocity) || lowVelocity < 1 || !Number.isInteger(highVelocity) || highVelocity > 127 || lowVelocity > highVelocity) throw new Error('Drum sample velocity range must be an ordered range from 1 to 127.');
+      return { pitch: sample.pitch, lowVelocity, highVelocity, roundRobinGroup: sample.roundRobinGroup, buffer: await context.decodeAudioData(sample.data.slice(0)) };
     }));
     this.drumSampleBuffers.clear();
-    for (const [pitch, buffer] of decoded) this.drumSampleBuffers.set(pitch, buffer);
+    this.drumRoundRobinCounters.clear();
+    for (const item of decoded) {
+      const zones = this.drumSampleBuffers.get(item.pitch) ?? [];
+      zones.push({ lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer });
+      this.drumSampleBuffers.set(item.pitch, zones);
+    }
   }
 
-  clearDrumKitSamples(): void { this.drumSampleBuffers.clear(); }
+  clearDrumKitSamples(): void { this.drumSampleBuffers.clear(); this.drumRoundRobinCounters.clear(); }
   async loadKeyboardSamples(samples: readonly { rootNote: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; loopStartSeconds?: number; loopEndSeconds?: number; articulation?: 'attack' | 'sustain'; roundRobinGroup?: string }[]): Promise<void> {
     if (this.instrumentType !== 'piano') throw new Error('Keyboard samples can only be loaded into a piano instrument.');
     const context = this.runtime.requireContext();
@@ -390,7 +398,15 @@ export class AudioEngine implements RackModule {
       });
       if (!instrumentEnvelope) envelope.gain.setTargetAtTime(Math.max(0.0001, amplitude * 0.17), startTime + 0.22, 0.52);
     } else if (this.instrumentType === 'drums') {
-      const mappedDrum = this.drumSampleBuffers.get(pitch);
+      const drumZones = this.drumSampleBuffers.get(pitch) ?? [];
+      const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+      const matchingDrumZones = drumZones.filter(zone => velocityMidi >= zone.lowVelocity && velocityMidi <= zone.highVelocity);
+      const candidates = matchingDrumZones.length ? matchingDrumZones : drumZones;
+      const selectedGroup = candidates[0]?.roundRobinGroup ?? 'pitch-' + pitch;
+      const groupedCandidates = candidates.filter(zone => (zone.roundRobinGroup ?? 'pitch-' + pitch) === selectedGroup);
+      const rrIndex = this.drumRoundRobinCounters.get(selectedGroup) ?? 0;
+      const mappedDrum = groupedCandidates.length ? groupedCandidates[rrIndex % groupedCandidates.length]!.buffer : undefined;
+      if (groupedCandidates.length > 1) this.drumRoundRobinCounters.set(selectedGroup, rrIndex + 1);
       if (mappedDrum) {
         const sample = context.createBufferSource();
         sample.buffer = mappedDrum;
