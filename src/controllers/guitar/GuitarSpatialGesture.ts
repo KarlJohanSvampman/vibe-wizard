@@ -1,0 +1,70 @@
+export interface GuitarGesturePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export type GuitarSpatialGesture =
+  | { readonly type: 'strum'; readonly direction: 'down' | 'up'; readonly velocity: number }
+  | { readonly type: 'pluck'; readonly stringIndex: number; readonly velocity: number };
+
+export const GUITAR_STRUM_MIN_DISTANCE = 0.028;
+export const GUITAR_PLUCK_MIN_DISTANCE = 0.02;
+export const GUITAR_GESTURE_MAX_ELAPSED = 0.25;
+export const GUITAR_STRING_SPACING = 0.018;
+
+function gestureVelocity(distance: number, elapsed: number): number {
+  const speed = distance / elapsed;
+  return Math.min(1, Math.max(0.08, speed / 1.35));
+}
+
+/**
+ * Converts two tracked fingertip samples into a single guitar gesture.
+ * Kept independent of XR/Three.js so thresholds and velocity response can be
+ * tested with deterministic tracking samples.
+ */
+export function detectGuitarSpatialGesture(
+  previous: GuitarGesturePoint,
+  current: GuitarGesturePoint,
+  elapsed: number,
+): GuitarSpatialGesture | undefined {
+  if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > GUITAR_GESTURE_MAX_ELAPSED) return undefined;
+
+  const dx = current.x - previous.x;
+  const dy = current.y - previous.y;
+  const dz = current.z - previous.z;
+  const distance = Math.hypot(dx, dy, dz);
+  if (distance <= 0) return undefined;
+
+  if (
+    Math.abs(dx) >= GUITAR_STRUM_MIN_DISTANCE &&
+    Math.abs(dx) > Math.abs(dy) * 0.65 &&
+    Math.abs(dx) > Math.abs(dz) * 0.65
+  ) {
+    return {
+      type: 'strum',
+      direction: dx >= 0 ? 'down' : 'up',
+      velocity: gestureVelocity(Math.abs(dx), elapsed),
+    };
+  }
+
+  if (
+    Math.abs(dz) >= GUITAR_PLUCK_MIN_DISTANCE &&
+    Math.abs(dx) < 0.02 &&
+    Math.abs(dy) < 0.08 &&
+    current.y > -0.12 &&
+    current.y < 0.79
+  ) {
+    const stringIndex = Math.max(0, Math.min(5, Math.round(current.x / GUITAR_STRING_SPACING + 2.5)));
+    const stringX = (stringIndex - 2.5) * GUITAR_STRING_SPACING;
+    if (Math.abs(current.x - stringX) <= 0.012) {
+      return {
+        type: 'pluck',
+        stringIndex,
+        velocity: gestureVelocity(Math.abs(dz), elapsed),
+      };
+    }
+  }
+
+  return undefined;
+}

@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
 import { mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
+import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
 
 /** Procedural six-string guitar prop and Quest hand-tracking interaction surface. */
 export class GuitarSpatialAdapter {
@@ -210,34 +211,23 @@ export class GuitarSpatialAdapter {
       return;
     }
 
-    const delta = local.distanceTo(this.previousRight);
-    const elapsed = time - this.previousTime;
-    const dx = local.x - this.previousRight.x;
-    const dy = local.y - this.previousRight.y;
-    const dz = local.z - this.previousRight.z;
-    const handSpeed = elapsed > 0 ? delta / elapsed : 0;
-    const velocity = Math.min(1, Math.max(0.08, handSpeed / 1.8));
-
-    if (elapsed > 0 && elapsed < 0.22 && delta > 0.035 && Math.abs(dx) > Math.max(0.025, Math.abs(dy) * 0.7) && Math.abs(dx) > Math.abs(dz) * 0.7) {
-      const direction = dx >= 0 ? 'down' : 'up';
-      const played = this.guitar.strum(this.guitar.selectedChord, velocity, time, direction);
+    const gesture = detectGuitarSpatialGesture(
+      this.previousRight, local, time - this.previousTime,
+    );
+    if (gesture?.type === 'strum') {
+      const played = this.guitar.strum(this.guitar.selectedChord, gesture.velocity, time, gesture.direction);
       // Highlight only strings that actually sound; muted strings stay dim.
       const chord = this.guitar.selectedChord;
       for (let index = 0; index < 6; index += 1) {
         if (chord.stringNotes[index] !== null) this.activeStringUntil[index] = time + 0.16;
       }
-      this.onStrum?.((direction === 'down' ? 'Down' : 'Up') + ' strum · ' + chord.name + ' · ' + played.length + ' strings');
+      this.onStrum?.((gesture.direction === 'down' ? 'Down' : 'Up') + ' strum · ' + chord.name + ' · ' + played.length + ' strings');
       this.previousRight = undefined;
-    } else if (elapsed > 0 && elapsed < 0.22 && Math.abs(dz) > 0.025 && Math.abs(dx) < 0.025 && Math.abs(dy) < 0.08 && local.y > -0.12 && local.y < 0.79) {
-      const stringIndex = Math.max(0, Math.min(5, Math.round(local.x / 0.018 + 2.5)));
-      // Require the fingertip to be close to the actual string line.
-      const stringX = (stringIndex - 2.5) * 0.018;
-      if (Math.abs(local.x - stringX) < 0.014) {
-        const pitch = this.guitar.pluckString(stringIndex, velocity, time);
-        if (pitch !== undefined) {
-          this.activeStringUntil[stringIndex] = time + 0.16;
-          this.onStrum?.('Plucked string ' + (stringIndex + 1) + ' · MIDI ' + pitch);
-        }
+    } else if (gesture?.type === 'pluck') {
+      const pitch = this.guitar.pluckString(gesture.stringIndex, gesture.velocity, time);
+      if (pitch !== undefined) {
+        this.activeStringUntil[gesture.stringIndex] = time + 0.16;
+        this.onStrum?.('Plucked string ' + (gesture.stringIndex + 1) + ' · MIDI ' + pitch);
       }
       this.previousRight = undefined;
     } else {
