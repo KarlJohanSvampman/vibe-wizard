@@ -22,7 +22,7 @@ describe('assembleDrumKitPackage', () => {
     return { store, assets };
   }
 
-  it('creates one one-shot MIDI zone per supplied pad asset', async () => {
+  it('creates velocity-layered one-shot zones while retaining legacy one-sample kits', async () => {
     const { store, assets } = await makeStore();
     const result = await assembleDrumKitPackage(store, {
       id: 'dusty-breaks-01',
@@ -34,11 +34,11 @@ describe('assembleDrumKitPackage', () => {
     });
     expect(result.instrument.family).toBe('drum-pad');
     expect(result.instrument.controller).toBe('drum-pads');
-    expect(result.instrument.zones).toHaveLength(DEFAULT_DRUM_PADS.length);
+    expect(result.instrument.zones).toHaveLength(DEFAULT_DRUM_PADS.length * 6);
     expect(result.instrument.zones.find(zone => zone.id === 'pad-kick')?.rootNote).toBe(36);
-    expect(result.instrument.zones.every(zone =>
-      zone.articulation === 'one-shot' && zone.lowVelocity === 1 && zone.highVelocity === 127
-    )).toBe(true);
+    expect(result.instrument.zones.every(zone => zone.articulation === 'one-shot')).toBe(true);
+    expect(new Set(result.instrument.zones.map(zone => zone.lowVelocity + '-' + zone.highVelocity)).size).toBe(3);
+    expect(result.instrument.zones.every(zone => zone.roundRobinGroup?.startsWith('drum-'))).toBe(true);
     expect(result.assets).toHaveLength(DEFAULT_DRUM_PADS.length);
   });
 
