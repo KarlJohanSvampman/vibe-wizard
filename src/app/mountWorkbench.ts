@@ -2306,11 +2306,11 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                 await instrumentLibrary.save(generated.instrument, ['generated', 'keyboard']);
                 const keyboardSampleAssetIds: Record<string, string> = {};
                 for (const zone of generated.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup }));
+                const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup }));
                 const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: generated.instrument.envelope }); projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared while samples were generating.');
                 const resources = ensureTrackRuntime(track, false);
-                if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                if (audioReady) await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
                 await persistProject(); await refreshAssetBrowser();
                 status.textContent = 'Instrument ready: ten sampled pitches with three velocity layers mapped across the keyboard.'; updateProjectUi();
               } catch (error) { status.textContent = error instanceof Error ? error.message : 'Keyboard instrument generation failed.'; }
