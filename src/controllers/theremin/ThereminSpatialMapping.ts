@@ -23,6 +23,9 @@ export const DEFAULT_THEREMIN_VOLUME: ThereminVolumeDimensions = {
   depth: 0.24,
 };
 
+/** Extra physical margin while already engaged, preventing edge jitter from dropping control. */
+export const THEREMIN_RELEASE_MARGIN = 0.025;
+
 /**
  * Converts a point in local volume coordinates to normalized controller
  * coordinates. Points outside the finite volume return null, allowing the
@@ -31,6 +34,8 @@ export const DEFAULT_THEREMIN_VOLUME: ThereminVolumeDimensions = {
 export function normalizeThereminPoint(
   point: ThereminPoint3,
   dimensions: ThereminVolumeDimensions = DEFAULT_THEREMIN_VOLUME,
+  wasActive = false,
+  releaseMargin = THEREMIN_RELEASE_MARGIN,
 ): NormalizedThereminPoint | null {
   if (
     !Number.isFinite(point.x) ||
@@ -47,20 +52,24 @@ export function normalizeThereminPoint(
   const halfHeight = dimensions.height / 2;
   const halfDepth = dimensions.depth / 2;
 
+  if (!Number.isFinite(releaseMargin) || releaseMargin < 0) return null;
+  const margin = wasActive ? releaseMargin : 0;
   if (
-    point.x < -halfWidth ||
-    point.x > halfWidth ||
-    point.y < -halfHeight ||
-    point.y > halfHeight ||
-    point.z < -halfDepth ||
-    point.z > halfDepth
+    point.x < -halfWidth - margin ||
+    point.x > halfWidth + margin ||
+    point.y < -halfHeight - margin ||
+    point.y > halfHeight + margin ||
+    point.z < -halfDepth - margin ||
+    point.z > halfDepth + margin
   ) {
     return null;
   }
 
+  // While engaged, hold the control at its nearest edge until the hand has
+  // moved beyond the release margin. This avoids abrupt note/modulation drops.
   return {
-    x: (point.x + halfWidth) / dimensions.width,
-    y: (point.y + halfHeight) / dimensions.height,
+    x: Math.max(0, Math.min(1, (point.x + halfWidth) / dimensions.width)),
+    y: Math.max(0, Math.min(1, (point.y + halfHeight) / dimensions.height)),
   };
 }
 
