@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_THEREMIN_VOLUME,
   normalizeThereminPoint,
+  THEREMIN_RELEASE_MARGIN,
 } from './ThereminSpatialMapping.js';
 
 describe('normalizeThereminPoint', () => {
@@ -40,6 +41,34 @@ describe('normalizeThereminPoint', () => {
   it('rejects points outside the horizontal and vertical boundaries', () => {
     expect(normalizeThereminPoint({ x: 1, y: 0, z: 0 })).toBeNull();
     expect(normalizeThereminPoint({ x: 0, y: -1, z: 0 })).toBeNull();
+  });
+
+
+  it('keeps an active hand engaged just beyond an edge and clamps to that edge', () => {
+    const halfWidth = DEFAULT_THEREMIN_VOLUME.width / 2;
+    expect(normalizeThereminPoint(
+      { x: halfWidth + THEREMIN_RELEASE_MARGIN / 2, y: 0, z: 0 },
+      DEFAULT_THEREMIN_VOLUME,
+      true,
+    )).toEqual({ x: 1, y: 0.5 });
+  });
+
+  it('releases after the fingertip moves beyond the expanded active boundary', () => {
+    const halfWidth = DEFAULT_THEREMIN_VOLUME.width / 2;
+    expect(normalizeThereminPoint(
+      { x: halfWidth + THEREMIN_RELEASE_MARGIN + 0.001, y: 0, z: 0 },
+      DEFAULT_THEREMIN_VOLUME,
+      true,
+    )).toBeNull();
+  });
+
+  it('does not use the release margin to engage an inactive hand', () => {
+    const halfWidth = DEFAULT_THEREMIN_VOLUME.width / 2;
+    expect(normalizeThereminPoint(
+      { x: halfWidth + 0.001, y: 0, z: 0 },
+      DEFAULT_THEREMIN_VOLUME,
+      false,
+    )).toBeNull();
   });
 
   it('rejects invalid dimensions and non-finite points', () => {
