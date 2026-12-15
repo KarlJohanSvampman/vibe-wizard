@@ -61,6 +61,8 @@ export interface ProjectTrack {
   readonly keyboardSampleZones?: readonly { readonly rootNote: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number; readonly articulation?: 'attack' | 'sustain'; readonly roundRobinGroup?: string }[];
   /** Open-string sample mappings for a generated fretted instrument. */
   readonly frettedSampleAssetIds?: Readonly<Record<string, string>>;
+  /** Velocity-layered, round-robin fretted sample zones; takes precedence over legacy mappings. */
+  readonly frettedSampleZones?: readonly { readonly rootNote: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number; readonly roundRobinGroup?: string }[];
   readonly order: number;
   readonly muted: boolean;
   readonly solo: boolean;
@@ -142,7 +144,7 @@ export interface ProjectSnapshot {
 }
 
 export type ProjectTrackPatch = Partial<
-  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'keyboardSampleZones' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
+  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'keyboardSampleZones' | 'frettedSampleAssetIds' | 'frettedSampleZones' | 'effects' | 'sends'>
 >;
 
 export interface ProjectTimingPatch {
@@ -896,6 +898,7 @@ export function validateProjectSnapshot(value: unknown): ProjectSnapshot {
       (item.keyboardSampleAssetIds !== undefined && (!isRecord(item.keyboardSampleAssetIds) || Object.entries(item.keyboardSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
       (item.keyboardSampleZones !== undefined && (!Array.isArray(item.keyboardSampleZones) || item.keyboardSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.rootNote) || (zone.rootNote as number) < 0 || (zone.rootNote as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || (zone.articulation !== undefined && zone.articulation !== 'attack' && zone.articulation !== 'sustain') || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim())) || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number)))) ||
       (item.frettedSampleAssetIds !== undefined && (!isRecord(item.frettedSampleAssetIds) || Object.entries(item.frettedSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
+      (item.frettedSampleZones !== undefined && (!Array.isArray(item.frettedSampleZones) || item.frettedSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.rootNote) || (zone.rootNote as number) < 0 || (zone.rootNote as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number) || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim()))))) ||
       (item.instrumentEnvelope !== undefined && (!isRecord(item.instrumentEnvelope) ||
         !finiteNumber(item.instrumentEnvelope.attackSeconds) || item.instrumentEnvelope.attackSeconds < 0.001 || item.instrumentEnvelope.attackSeconds > 5 ||
         !finiteNumber(item.instrumentEnvelope.decaySeconds) || item.instrumentEnvelope.decaySeconds < 0.001 || item.instrumentEnvelope.decaySeconds > 5 ||
