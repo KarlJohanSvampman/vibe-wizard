@@ -186,6 +186,8 @@ export async function generateDrumKit(
     assets: assignments,
     generator: provider.id,
     pads: options.pads ?? DEFAULT_DRUM_PADS,
+    velocityLayers: options.velocityLayers ?? 3,
+    roundRobinTakes: options.roundRobinTakes ?? 2,
   });
   return { ...assembled, generatedAssets: assets };
 }
