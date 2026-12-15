@@ -2326,7 +2326,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           libraryLoad.addEventListener('click', () => { void (async () => { try {
             const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved keyboard instrument was not found.');
             const keyboardSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-            const keyboardSampleZones = entry.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup }));
+            const keyboardSampleZones = entry.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup }));
             const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones }); projectHistory.commit(beforeEdit, project);
             const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared.');
             const resources = ensureTrackRuntime(track, false);
