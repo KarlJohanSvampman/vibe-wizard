@@ -6,6 +6,9 @@ import { createDrumKitGenerationPlan, DEFAULT_DRUM_PADS, type DrumPadDefinition 
 export interface DrumKitAssetInput {
   readonly padId: string;
   readonly assetId: string;
+  readonly lowVelocity?: number;
+  readonly highVelocity?: number;
+  readonly roundRobinGroup?: string;
 }
 
 export interface AssembleDrumKitOptions {
@@ -35,39 +38,35 @@ export async function assembleDrumKitPackage(
   const id = options.id.trim();
   if (!id || id.length > 120) throw new Error('Drum kit ID must contain 1–120 characters.');
   const plan = createDrumKitGenerationPlan(options.kitName, options.stylePrompt, options.pads ?? DEFAULT_DRUM_PADS);
-  const byPad = new Map<string, string>();
+  const byPad = new Map<string, DrumKitAssetInput[]>();
   for (const item of options.assets) {
     if (!item.padId.trim() || !item.assetId.trim()) throw new Error('Each drum pad asset needs a pad ID and asset ID.');
-    if (byPad.has(item.padId)) throw new Error('Only one primary one-shot asset may be assigned to each pad: ' + item.padId);
-    byPad.set(item.padId, item.assetId);
+    const entries = byPad.get(item.padId) ?? [];
+    entries.push(item);
+    byPad.set(item.padId, entries);
   }
   const expected = new Set(plan.pads.map(pad => pad.padId));
   for (const padId of byPad.keys()) {
     if (!expected.has(padId)) throw new Error('Unknown drum pad in asset assignments: ' + padId);
   }
-  const missing = plan.pads.filter(pad => !byPad.has(pad.padId));
-  if (missing.length) throw new Error('Missing generated audio for drum pads: ' + missing.map(pad => pad.label).join(', '));
+  const missing = plan.pads.filter(pad => !(byPad.get(pad.padId)?.length));
+  if (missing.length) throw new Error('Missing generated audio for drum pads: ' + [...new Set(missing.map(pad => pad.label))].join(', '));
 
   const loaded = await Promise.all(plan.pads.map(async pad => {
-    const assetId = byPad.get(pad.padId)!;
-    const asset = await store.load(assetId);
-    if (!asset) throw new Error('Audio asset not found for ' + pad.label + ': ' + assetId);
-    if (!asset.data.byteLength) throw new Error('Audio asset is empty for ' + pad.label + ': ' + assetId);
-    if (!asset.mimeType.toLowerCase().startsWith('audio/')) {
-      throw new Error('Asset is not identified as audio for ' + pad.label + ': ' + assetId);
-    }
+    const assignments = byPad.get(pad.padId) ?? [];
+    const assignment = assignments.find(item => (item.lowVelocity ?? 1) === pad.lowVelocity && (item.highVelocity ?? 127) === pad.highVelocity && (item.roundRobinGroup ?? '') === pad.roundRobinGroup) ?? assignments.shift();
+    if (!assignment) throw new Error('Missing generated audio for ' + pad.label + ' velocity ' + pad.lowVelocity + '–' + pad.highVelocity + '.');
+    const asset = await store.load(assignment.assetId);
+    if (!asset) throw new Error('Audio asset not found for ' + pad.label + ': ' + assignment.assetId);
+    if (!asset.data.byteLength) throw new Error('Audio asset is empty for ' + pad.label + ': ' + assignment.assetId);
+    if (!asset.mimeType.toLowerCase().startsWith('audio/')) throw new Error('Asset is not identified as audio for ' + pad.label + ': ' + assignment.assetId);
     return { pad, asset };
   }));
 
   const zones: InstrumentSampleZone[] = loaded.map(({ pad, asset }) => ({
-    id: 'pad-' + pad.padId,
-    assetId: asset.id,
-    rootNote: pad.midiNote,
-    lowNote: pad.midiNote,
-    highNote: pad.midiNote,
-    lowVelocity: 1,
-    highVelocity: 127,
-    articulation: 'one-shot',
+    id: 'pad-' + pad.padId + '-v' + pad.lowVelocity + '-' + pad.highVelocity + '-' + pad.take,
+    assetId: asset.id, rootNote: pad.midiNote, lowNote: pad.midiNote, highNote: pad.midiNote,
+    lowVelocity: pad.lowVelocity, highVelocity: pad.highVelocity, articulation: 'one-shot', roundRobinGroup: pad.roundRobinGroup,
   }));
   const instrument: InstrumentPackage = {
     schemaVersion: 1,
@@ -78,7 +77,7 @@ export async function assembleDrumKitPackage(
     controller: 'drum-pads',
     noteMin: Math.min(...plan.pads.map(pad => pad.midiNote)),
     noteMax: Math.max(...plan.pads.map(pad => pad.midiNote)),
-    velocityLayers: 1,
+    velocityLayers: Math.max(1, new Set(zones.map(zone => zone.lowVelocity + '-' + zone.highVelocity)).size),
     zones,
     createdAt: options.createdAt ?? new Date().toISOString(),
     ...(options.generator ? { generator: options.generator } : {}),
