@@ -1068,7 +1068,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 keyboardSampleAssetIds: mapping,
                 keyboardSampleZones: saved.instrument.zones.map(zone => ({
                   rootNote: zone.rootNote, assetId: zone.assetId,
-                  lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation, roundRobinGroup: zone.roundRobinGroup,
+                  lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup,
                 })),
                 instrumentEnvelope: saved.instrument.envelope,
               } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping, drumKitSampleZones: saved.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })) } : { frettedSampleAssetIds: mapping, instrumentEnvelope: saved.instrument.envelope };
