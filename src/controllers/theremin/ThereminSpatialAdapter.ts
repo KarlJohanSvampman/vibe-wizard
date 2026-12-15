@@ -137,7 +137,7 @@ export class ThereminSpatialAdapter {
     this.handLocalPosition.copy(this.handWorldPosition);
     this.root.worldToLocal(this.handLocalPosition);
 
-    const point = normalizeThereminPoint(this.handLocalPosition, this.dimensions);
+    const point = normalizeThereminPoint(this.handLocalPosition, this.dimensions, this.active);
     if (!point) {
       this.deactivate(eventTime);
       return;
@@ -159,7 +159,7 @@ export class ThereminSpatialAdapter {
 
     if (!this.active) {
       this.active = true;
-      this.options.onActiveChange?.(true, point, eventTime);
+      this.options.onActiveChange?.(true, this.smoothedPoint, eventTime);
     }
   }
 
