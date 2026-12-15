@@ -81,7 +81,7 @@ describe('GuitarController Guitar-Hero chord voicings', () => {
     expect(events.filter(event => event.kind === 'note-off').every(event => event.timestamp === 1.1 || event.timestamp === 1.2)).toBe(true);
     expect(guitar.getFret(0)).toBe(2);
     guitar.releaseFrettedString(0, 1.3);
-    expect(emit.mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'note-off', timestamp: 1.3 });
+    expect(emit.mock.calls[emit.mock.calls.length - 1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 1.3 });
   });
 
   it('rejects legato transitions without a held note or in the wrong fret direction', () => {
