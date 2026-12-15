@@ -12,6 +12,8 @@ export interface DrumKitGenerationOptions {
   readonly pads?: readonly DrumPadDefinition[];
   /** Limit simultaneous provider requests to avoid account concurrency/rate limits. */
   readonly concurrency?: number;
+  readonly velocityLayers?: number;
+  readonly roundRobinTakes?: number;
 }
 
 export interface DrumKitGenerationProgress {
@@ -61,6 +63,8 @@ export async function generateDrumKit(
     options.kitName,
     options.stylePrompt,
     options.pads ?? DEFAULT_DRUM_PADS,
+    options.velocityLayers ?? 3,
+    options.roundRobinTakes ?? 2,
   );
   const concurrency = options.concurrency ?? 2;
   const durationSeconds = options.durationSeconds ?? 2;
@@ -78,7 +82,7 @@ export async function generateDrumKit(
   }
 
   const assets: AudioSampleAsset[] = [];
-  const assignments: { padId: string; assetId: string }[] = [];
+  const assignments: { padId: string; assetId: string; lowVelocity: number; highVelocity: number; roundRobinGroup: string }[] = [];
   let nextIndex = 0;
   let completed = 0;
   let failure: unknown;
@@ -146,7 +150,7 @@ export async function generateDrumKit(
         });
         await store.save(asset);
         assets.push(asset);
-        assignments.push({ padId: pad.padId, assetId });
+        assignments.push({ padId: pad.padId, assetId, lowVelocity: pad.lowVelocity, highVelocity: pad.highVelocity, roundRobinGroup: pad.roundRobinGroup });
         completed += 1;
         onProgress?.({
           phase: 'generating',
@@ -154,7 +158,7 @@ export async function generateDrumKit(
           totalPads: plan.pads.length,
           currentPadId: pad.padId,
           currentPadLabel: pad.label,
-          message: 'Generated ' + completed + ' of ' + plan.pads.length + ' drum sounds',
+          message: 'Generated ' + completed + ' of ' + plan.pads.length + ' drum samples',
         });
       } catch (error) {
         if (failure === undefined) failure = error;
