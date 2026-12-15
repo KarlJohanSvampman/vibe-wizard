@@ -35,8 +35,8 @@ describe('generateDrumKit', () => {
       concurrency: 2,
     }, event => progress.push(event.phase));
 
-    expect(provider.generateSample).toHaveBeenCalledTimes(3);
-    expect(result.instrument.zones).toHaveLength(3);
+    expect(provider.generateSample).toHaveBeenCalledTimes(18);
+    expect(result.instrument.zones).toHaveLength(18);
     expect(result.instrument.zones.map(zone => zone.rootNote)).toEqual(pads.map(pad => pad.midiNote));
     expect(result.generatedAssets).toHaveLength(3);
     expect((await store.list())).toHaveLength(3);
