@@ -142,7 +142,7 @@ export interface ProjectSnapshot {
 }
 
 export type ProjectTrackPatch = Partial<
-  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
+  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'keyboardSampleZones' | 'frettedSampleAssetIds' | 'effects' | 'sends'>
 >;
 
 export interface ProjectTimingPatch {
