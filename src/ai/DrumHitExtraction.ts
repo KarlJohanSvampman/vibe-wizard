@@ -138,9 +138,9 @@ export function classifyDrumHit(pcm: Float32Array, sampleRate: number): DrumHitC
   } else if (lowRatio > 0.48 && highRatio < 0.22) {
     suggestedType = 'kick';
     confidence = Math.min(0.9, 0.5 + (lowRatio - 0.48) * 0.65);
-  } else if (highRatio > 0.38 && durationMs < 220) {
+  } else if (highRatio > 0.3 && durationMs < 220) {
     suggestedType = 'hi-hat';
-    confidence = Math.min(0.88, 0.5 + (highRatio - 0.38) * 0.55);
+    confidence = Math.min(0.88, 0.5 + (highRatio - 0.3) * 0.55);
   } else if (midRatio > 0.35 && highRatio > 0.12) {
     suggestedType = 'snare';
     confidence = Math.min(0.82, 0.48 + (midRatio - 0.35) * 0.5);

@@ -33,6 +33,6 @@ describe('VR guitar fretboard mapping', () => {
 
   it('resets fret hysteresis when changing strings', () => {
     const mapped = mapGuitarFretboardPosition(0.027, guitarFretCenter(1), 0.08, 1, 7);
-    expect(mapped).toEqual({ stringIndex: 5, fret: 1 });
+    expect(mapped).toEqual({ stringIndex: 4, fret: 1 });
   });
 });

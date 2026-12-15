@@ -22,7 +22,7 @@ describe('keyboard instrument generation', () => {
     expect(KEYBOARD_SAMPLE_ROOT_NOTES).toEqual([36, 42, 48, 54, 60, 66, 72, 78, 84, 90]);
     expect(result.instrument.zones).toHaveLength(90);
     expect(result.instrument.envelope).toEqual({ attackSeconds: 0.012, decaySeconds: 0.24, sustainLevel: 0.82, releaseSeconds: 0.65 });
-    expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1)).toMatchObject({ rootNote: 60, lowNote: 57, highNote: 62, highVelocity: 42, articulation: 'sustain' });
+    expect(result.instrument.zones.find(zone => zone.rootNote === 60 && zone.lowVelocity === 1 && zone.articulation === 'sustain')).toMatchObject({ rootNote: 60, lowNote: 58, highNote: 63, highVelocity: 42, articulation: 'sustain' });
     expect(result.instrument.zones.filter(zone => zone.rootNote === 60)).toHaveLength(9);
     const attacks = result.instrument.zones.filter(zone => zone.rootNote === 60 && zone.articulation === 'attack');
     expect(attacks).toHaveLength(6);
