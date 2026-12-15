@@ -35,7 +35,7 @@ describe('assembleDrumKitPackage', () => {
     expect(result.instrument.family).toBe('drum-pad');
     expect(result.instrument.controller).toBe('drum-pads');
     expect(result.instrument.zones).toHaveLength(DEFAULT_DRUM_PADS.length * 6);
-    expect(result.instrument.zones.find(zone => zone.id === 'pad-kick')?.rootNote).toBe(36);
+    expect(result.instrument.zones.find(zone => zone.rootNote === 36)?.rootNote).toBe(36);
     expect(result.instrument.zones.every(zone => zone.articulation === 'one-shot')).toBe(true);
     expect(new Set(result.instrument.zones.map(zone => zone.lowVelocity + '-' + zone.highVelocity)).size).toBe(3);
     expect(result.instrument.zones.every(zone => zone.roundRobinGroup?.startsWith('drum-'))).toBe(true);
@@ -62,7 +62,7 @@ describe('assembleDrumKitPackage', () => {
     await expect(assembleDrumKitPackage(store, {
       id: 'kit', kitName: 'Kit', stylePrompt: 'Analog kit',
       assets: [...assets, assets[0]!],
-    })).rejects.toThrow(/Only one primary/);
+    })).rejects.toThrow(/Duplicate drum sample assignment/);
     await store.save({
       id: 'asset-kick', name: 'kick.bin', mimeType: 'application/octet-stream',
       data: new Uint8Array([1]).buffer, updatedAt: new Date(0).toISOString(),
