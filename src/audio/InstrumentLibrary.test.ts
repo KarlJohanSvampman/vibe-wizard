@@ -11,7 +11,7 @@ function packageFixture(): InstrumentPackage {
     prompt: 'Clean single-coil electric guitar, warm studio tone',
     family: 'fretted',
     controller: 'guitar-fretboard',
-    noteMin: 40,
+    noteMin: 35,
     noteMax: 64,
     velocityLayers: 1,
     createdAt: new Date(0).toISOString(),
