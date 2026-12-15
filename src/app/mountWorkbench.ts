@@ -225,11 +225,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       }));
       await resources.instrument.loadKeyboardSamples(mapped);
     }
-    if (track.frettedSampleAssetIds && !resources.instrument.hasFrettedSamples) {
-      const mapped = await Promise.all(Object.entries(track.frettedSampleAssetIds).map(async ([rootNote, assetId]) => {
-        const asset = await sampleAssets.load(assetId);
-        if (!asset) throw new Error('Missing fretted sample asset for MIDI note ' + rootNote + '.');
-        return { rootNote: Number(rootNote), data: asset.data };
+    if ((track.frettedSampleZones?.length || track.frettedSampleAssetIds) && !resources.instrument.hasFrettedSamples) {
+      const zones = track.frettedSampleZones ?? Object.entries(track.frettedSampleAssetIds ?? {}).map(([rootNote, assetId]) => ({ rootNote: Number(rootNote), assetId, lowVelocity: 1, highVelocity: 127 }));
+      const mapped = await Promise.all(zones.map(async zone => {
+        const asset = await sampleAssets.load(zone.assetId);
+        if (!asset) throw new Error('Missing fretted sample asset for MIDI note ' + zone.rootNote + '.');
+        return { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: asset.data };
       }));
       await resources.instrument.loadFrettedSamples(mapped);
     }
@@ -1071,7 +1072,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                   lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup,
                 })),
                 instrumentEnvelope: saved.instrument.envelope,
-              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping, drumKitSampleZones: saved.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })) } : { frettedSampleAssetIds: mapping, instrumentEnvelope: saved.instrument.envelope };
+              } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping, drumKitSampleZones: saved.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })) } : { frettedSampleAssetIds: mapping, frettedSampleZones: saved.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })), instrumentEnvelope: saved.instrument.envelope };
               const beforeEdit = project;
               project = updateProjectTrack(project, target.id, patch);
               projectHistory.commit(beforeEdit, project);
@@ -1088,7 +1089,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 }));
                 if (saved.instrument.family === 'keyboard') await resources.instrument.loadKeyboardSamples(mapped as Array<{rootNote:number;lowVelocity:number;highVelocity:number;data:ArrayBuffer}>);
                 else if (saved.instrument.family === 'drum-pad') await resources.instrument.loadDrumKitSamples(mapped as Array<{pitch:number;data:ArrayBuffer}>);
-                else await resources.instrument.loadFrettedSamples(mapped as Array<{rootNote:number;data:ArrayBuffer}>);
+                else await resources.instrument.loadFrettedSamples(mapped as Array<{rootNote:number;lowVelocity:number;highVelocity:number;roundRobinGroup?:string;data:ArrayBuffer}>);
               }
               await persistProject();
               libraryStatus.textContent = 'Assigned ' + saved.instrument.name + ' to ' + updatedTrack.name + '.';
@@ -2361,11 +2362,12 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
                 await instrumentLibrary.save(generated.instrument, ['generated', 'fretted']);
                 const frettedSampleAssetIds: Record<string, string> = {};
-                for (const zone of generated.instrument.zones) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds }); projectHistory.commit(beforeEdit, project);
+                for (const zone of generated.instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const frettedSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: generated.instrument.envelope }); projectHistory.commit(beforeEdit, project);
                 const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Guitar track disappeared while samples were generating.');
                 const resources = ensureTrackRuntime(track, false);
-                if (audioReady) await resources.instrument.loadFrettedSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                if (audioReady) await resources.instrument.loadFrettedSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
                 await persistProject(); await refreshAssetBrowser();
                 status.textContent = 'Guitar ready: six open strings mapped across the fretboard.'; updateProjectUi();
               } catch (error) { status.textContent = error instanceof Error ? error.message : 'Fretted instrument generation failed.'; }
@@ -2380,11 +2382,12 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           librarySelect.addEventListener('change', () => { libraryLoad.disabled = !librarySelect.value; });
           libraryLoad.addEventListener('click', () => { void (async () => { try {
             const entry = await instrumentLibrary.load(librarySelect.value); if (!entry) throw new Error('Saved guitar was not found.');
-            const frettedSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds, instrumentEnvelope: entry.instrument.envelope }); projectHistory.commit(beforeEdit, project);
+            const frettedSampleAssetIds: Record<string, string> = {}; for (const zone of entry.instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+            const frettedSampleZones = entry.instrument.zones.map(zone => ({ rootNote: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+            const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: entry.instrument.envelope }); projectHistory.commit(beforeEdit, project);
             const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Guitar track disappeared.');
             const resources = ensureTrackRuntime(track, false);
-            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, data: asset.data }; })); await resources.instrument.loadFrettedSamples(mapped); }
+            if (audioReady) { const mapped = await Promise.all(entry.instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: asset.data }; })); await resources.instrument.loadFrettedSamples(mapped); }
             await persistProject(); status.textContent = 'Loaded saved guitar: ' + entry.instrument.name; updateProjectUi();
           } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved guitar.'; } })(); });
           libraryRow.append(librarySelect, libraryLoad);

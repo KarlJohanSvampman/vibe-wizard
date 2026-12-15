@@ -72,7 +72,8 @@ export class AudioEngine implements RackModule {
   private readonly drumRoundRobinCounters = new Map<string, number>();
   private readonly keyboardSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
   private readonly keyboardRoundRobinCounters = new Map<string, number>();
-  private readonly frettedSampleBuffers = new Map<number, AudioBuffer>();
+  private readonly frettedSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer }[]>();
+  private readonly frettedRoundRobinCounters = new Map<string, number>();
   private instrumentEnvelope: InstrumentEnvelope | undefined;
   private samplerSettings: SamplerPlaybackSettings = {
     startPosition: 0, endPosition: 1, loopEnabled: false,
@@ -219,14 +220,16 @@ export class AudioEngine implements RackModule {
     this.keyboardRoundRobinCounters.clear();
     for (const item of decoded) { const layers = this.keyboardSampleBuffers.get(item.rootNote) ?? []; layers.push(item); this.keyboardSampleBuffers.set(item.rootNote, layers); }
   }
-  async loadFrettedSamples(samples: readonly { rootNote: number; data: ArrayBuffer }[]): Promise<void> {
+  async loadFrettedSamples(samples: readonly { rootNote: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; roundRobinGroup?: string }[]): Promise<void> {
     const context = this.runtime.requireContext();
     const decoded = await Promise.all(samples.map(async item => {
       if (!Number.isInteger(item.rootNote) || item.rootNote < 0 || item.rootNote > 127) throw new Error('Fretted sample root note must be between 0 and 127.');
-      return [item.rootNote, await context.decodeAudioData(item.data.slice(0))] as const;
+      const lowVelocity = item.lowVelocity ?? 1, highVelocity = item.highVelocity ?? 127;
+      if (!Number.isInteger(lowVelocity) || lowVelocity < 1 || !Number.isInteger(highVelocity) || highVelocity > 127 || lowVelocity > highVelocity) throw new Error('Fretted sample velocity range must be between 1 and 127.');
+      return { rootNote: item.rootNote, lowVelocity, highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: await context.decodeAudioData(item.data.slice(0)) };
     }));
-    this.frettedSampleBuffers.clear();
-    for (const [rootNote, buffer] of decoded) this.frettedSampleBuffers.set(rootNote, buffer);
+    this.frettedSampleBuffers.clear(); this.frettedRoundRobinCounters.clear();
+    for (const item of decoded) { const zones = this.frettedSampleBuffers.get(item.rootNote) ?? []; zones.push({ lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer }); this.frettedSampleBuffers.set(item.rootNote, zones); }
   }
   get hasFrettedSamples(): boolean { return this.frettedSampleBuffers.size > 0; }
   get hasKeyboardSamples(): boolean { return this.keyboardSampleBuffers.size > 0; }
@@ -350,20 +353,25 @@ export class AudioEngine implements RackModule {
 
     if (this.frettedSampleBuffers.size > 0) {
       const nearest = [...this.frettedSampleBuffers.entries()].sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch))[0]!;
-      const sample = context.createBufferSource(); sample.buffer = nearest[1];
+      const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+      const matching = nearest[1].filter(zone => velocityMidi >= zone.lowVelocity && velocityMidi <= zone.highVelocity);
+      const candidates = matching.length ? matching : nearest[1];
+      const group = candidates[0]?.roundRobinGroup ?? 'fretted-' + nearest[0] + '-' + (candidates[0]?.lowVelocity ?? 1);
+      const grouped = candidates.filter(zone => (zone.roundRobinGroup ?? group) === group);
+      const index = this.frettedRoundRobinCounters.get(group) ?? 0;
+      const chosen = grouped[index % grouped.length] ?? candidates[0]!;
+      if (grouped.length > 1) this.frettedRoundRobinCounters.set(group, index + 1);
+      const buffer = chosen.buffer;
+      const sample = context.createBufferSource(); sample.buffer = buffer;
       sample.playbackRate.setValueAtTime(midiToFrequency(pitch) / midiToFrequency(nearest[0]), startTime);
-      const toneFilter = context.createBiquadFilter();
-      toneFilter.type = 'lowpass';
-      toneFilter.frequency.setValueAtTime(frettedVelocityToCutoff(velocity), startTime);
-      toneFilter.Q.setValueAtTime(0.35, startTime);
-      sample.connect(toneFilter);
-      toneFilter.connect(envelope);
-      sources.push(sample); nodes.push(sample, toneFilter);
+      const toneFilter = context.createBiquadFilter(); toneFilter.type = 'lowpass';
+      toneFilter.frequency.setValueAtTime(frettedVelocityToCutoff(velocity), startTime); toneFilter.Q.setValueAtTime(0.35, startTime);
+      sample.connect(toneFilter); toneFilter.connect(envelope); sources.push(sample); nodes.push(sample, toneFilter);
       pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
-      const fadeSeconds = Math.min(0.018, nearest[1].duration * 0.08);
+      const fadeSeconds = Math.min(0.018, buffer.duration * 0.08);
       envelope.gain.setValueAtTime(amplitude, startTime);
-      envelope.gain.setValueAtTime(amplitude, startTime + Math.max(0, nearest[1].duration - fadeSeconds));
-      envelope.gain.linearRampToValueAtTime(0.0001, startTime + nearest[1].duration);
+      envelope.gain.setValueAtTime(amplitude, startTime + Math.max(0, buffer.duration - fadeSeconds));
+      envelope.gain.linearRampToValueAtTime(0.0001, startTime + buffer.duration);
     } else if (this.instrumentType === 'synth') {
       addOscillator(this.synthWaveform, 1);
     } else if (this.instrumentType === 'piano' && this.keyboardSampleBuffers.size > 0) {
