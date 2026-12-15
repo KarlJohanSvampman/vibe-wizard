@@ -1023,7 +1023,54 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             const audition = document.createElement('button'); audition.type = 'button'; audition.className = 'transport-button'; audition.textContent = '▶';
             audition.setAttribute('aria-label', 'Audition sample ' + (index + 1));
             audition.addEventListener('click', () => { void playLibrarySample(entry, zone, 'sample ' + (index + 1)); });
-            sampleRow.append(sampleLabel, audition); sampleList.append(sampleRow);
+            const editMapping = document.createElement('button'); editMapping.type = 'button'; editMapping.className = 'transport-button'; editMapping.textContent = 'Edit mapping';
+            editMapping.setAttribute('aria-label', 'Edit sample mapping ' + (index + 1));
+            editMapping.addEventListener('click', () => {
+              const existingEditor = sampleList.querySelector<HTMLElement>('[data-zone-editor="' + index + '"]');
+              if (existingEditor) { existingEditor.remove(); editMapping.textContent = 'Edit mapping'; return; }
+              sampleList.querySelectorAll('[data-zone-editor]').forEach(editor => editor.remove());
+              const editor = document.createElement('div'); editor.className = 'instrument-zone-editor'; editor.dataset.zoneEditor = String(index);
+              const fields = [
+                { key: 'rootNote', label: 'Root MIDI', value: zone.rootNote, min: 0, max: 127 },
+                { key: 'lowNote', label: 'Lowest MIDI', value: zone.lowNote, min: entry.instrument.noteMin, max: 127 },
+                { key: 'highNote', label: 'Highest MIDI', value: zone.highNote, min: 0, max: entry.instrument.noteMax },
+                { key: 'lowVelocity', label: 'Min velocity', value: zone.lowVelocity, min: 1, max: 127 },
+                { key: 'highVelocity', label: 'Max velocity', value: zone.highVelocity, min: 1, max: 127 },
+              ] as const;
+              const inputs = new Map<string, HTMLInputElement>();
+              for (const field of fields) {
+                const label = document.createElement('label'); label.textContent = field.label;
+                const input = document.createElement('input'); input.type = 'number'; input.step = '1';
+                input.min = String(field.min); input.max = String(field.max); input.value = String(field.value);
+                input.setAttribute('aria-label', field.label); inputs.set(field.key, input); label.append(input); editor.append(label);
+              }
+              const saveMapping = document.createElement('button'); saveMapping.type = 'button'; saveMapping.className = 'transport-button'; saveMapping.textContent = 'Save mapping';
+              saveMapping.addEventListener('click', () => { void (async () => {
+                const values = Object.fromEntries([...inputs].map(([key, input]) => [key, Number(input.value)]));
+                const { rootNote, lowNote, highNote, lowVelocity, highVelocity } = values;
+                if (Object.values(values).some(value => !Number.isInteger(value)) ||
+                    lowNote < entry.instrument.noteMin || highNote > entry.instrument.noteMax ||
+                    lowNote > rootNote || rootNote > highNote || lowVelocity < 1 ||
+                    highVelocity > 127 || lowVelocity > highVelocity) {
+                  libraryStatus.textContent = 'Invalid mapping: root note must be inside the note range, and velocity bounds must be ordered from 1 to 127.';
+                  return;
+                }
+                saveMapping.disabled = true;
+                try {
+                  const zones = entry.instrument.zones.map((item, itemIndex) => itemIndex === index
+                    ? { ...item, rootNote, lowNote, highNote, lowVelocity, highVelocity }
+                    : item);
+                  await instrumentLibrary.save({ ...entry.instrument, zones }, entry.tags, entry.collections ?? []);
+                  await refreshInstrumentLibrary();
+                  libraryStatus.textContent = 'Updated sample mapping for ' + entry.instrument.name + '.';
+                } catch (error) {
+                  libraryStatus.textContent = error instanceof Error ? error.message : 'Could not update sample mapping.';
+                  saveMapping.disabled = false;
+                }
+              })(); });
+              editor.append(saveMapping); sampleList.append(editor); editMapping.textContent = 'Close editor';
+            });
+            sampleRow.append(sampleLabel, audition, editMapping); sampleList.append(sampleRow);
           }
           sampleDetails.append(sampleSummary, sampleList); info.append(sampleDetails);
           const actions = document.createElement('div'); actions.className = 'instrument-library-actions';
