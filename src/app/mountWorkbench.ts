@@ -226,7 +226,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       await resources.instrument.loadKeyboardSamples(mapped);
     }
     if ((track.frettedSampleZones?.length || track.frettedSampleAssetIds) && !resources.instrument.hasFrettedSamples) {
-      const zones = track.frettedSampleZones ?? Object.entries(track.frettedSampleAssetIds ?? {}).map(([rootNote, assetId]) => ({ rootNote: Number(rootNote), assetId, lowVelocity: 1, highVelocity: 127 }));
+      const zones = track.frettedSampleZones ?? Object.entries(track.frettedSampleAssetIds ?? {}).map(([rootNote, assetId]) => ({ rootNote: Number(rootNote), assetId, lowVelocity: 1, highVelocity: 127, roundRobinGroup: undefined as string | undefined }));
       const mapped = await Promise.all(zones.map(async zone => {
         const asset = await sampleAssets.load(zone.assetId);
         if (!asset) throw new Error('Missing fretted sample asset for MIDI note ' + zone.rootNote + '.');
