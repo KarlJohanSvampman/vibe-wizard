@@ -19,6 +19,8 @@ export interface AssembleDrumKitOptions {
   readonly createdAt?: string;
   readonly generator?: string;
   readonly pads?: readonly DrumPadDefinition[];
+  readonly velocityLayers?: number;
+  readonly roundRobinTakes?: number;
 }
 
 export interface AssembledDrumKit {
@@ -37,7 +39,7 @@ export async function assembleDrumKitPackage(
 ): Promise<AssembledDrumKit> {
   const id = options.id.trim();
   if (!id || id.length > 120) throw new Error('Drum kit ID must contain 1–120 characters.');
-  const plan = createDrumKitGenerationPlan(options.kitName, options.stylePrompt, options.pads ?? DEFAULT_DRUM_PADS);
+  const plan = createDrumKitGenerationPlan(options.kitName, options.stylePrompt, options.pads ?? DEFAULT_DRUM_PADS, options.velocityLayers ?? 3, options.roundRobinTakes ?? 2);
   const byPad = new Map<string, DrumKitAssetInput[]>();
   const assignmentKeys = new Set<string>();
   for (const item of options.assets) {
