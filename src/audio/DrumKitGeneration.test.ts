@@ -23,7 +23,7 @@ function fakeProvider(failOnPrompt?: string): AudioGenerationProvider {
 describe('generateDrumKit', () => {
   const pads = DEFAULT_DRUM_PADS.slice(0, 3);
 
-  it('generates, stores and assembles one independent sample per pad', async () => {
+  it('generates three velocity layers and two round-robin takes per pad', async () => {
     const provider = fakeProvider();
     const store = new MemoryAudioAssetStore();
     const progress: string[] = [];
@@ -37,9 +37,11 @@ describe('generateDrumKit', () => {
 
     expect(provider.generateSample).toHaveBeenCalledTimes(18);
     expect(result.instrument.zones).toHaveLength(18);
-    expect(result.instrument.zones.map(zone => zone.rootNote)).toEqual(pads.map(pad => pad.midiNote));
-    expect(result.generatedAssets).toHaveLength(3);
-    expect((await store.list())).toHaveLength(3);
+    expect(result.instrument.zones.map(zone => zone.rootNote)).toEqual(pads.flatMap(pad => Array(6).fill(pad.midiNote)));
+    expect(new Set(result.instrument.zones.map(zone => zone.lowVelocity + '-' + zone.highVelocity)).size).toBe(3);
+    expect(new Set(result.instrument.zones.map(zone => zone.roundRobinGroup)).size).toBe(9);
+    expect(result.generatedAssets).toHaveLength(18);
+    expect((await store.list())).toHaveLength(18);
     expect(result.generatedAssets[0]?.origin?.kind).toBe('ai-generated');
     expect(progress).toContain('assembling');
   });
