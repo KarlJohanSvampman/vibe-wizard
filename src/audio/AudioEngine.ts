@@ -71,9 +71,9 @@ export class AudioEngine implements RackModule {
   private sampleBuffer: AudioBuffer | undefined;
   private readonly drumSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer }[]>();
   private readonly drumRoundRobinCounters = new Map<string, number>();
-  private readonly keyboardSampleBuffers = new Map<number, { lowNote: number; highNote: number; lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
+  private readonly keyboardSampleBuffers = new Map<number, { lowNote?: number; highNote?: number; lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
   private readonly keyboardRoundRobinCounters = new Map<string, number>();
-  private readonly frettedSampleBuffers = new Map<number, { lowNote: number; highNote: number; lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer }[]>();
+  private readonly frettedSampleBuffers = new Map<number, { lowNote?: number; highNote?: number; lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer }[]>();
   private readonly frettedRoundRobinCounters = new Map<string, number>();
   private instrumentEnvelope: InstrumentEnvelope | undefined;
   private samplerSettings: SamplerPlaybackSettings = {
@@ -213,9 +213,8 @@ export class AudioEngine implements RackModule {
       const buffer = await context.decodeAudioData(item.data.slice(0));
       const detected = detectSustainLoop(buffer.getChannelData(0), buffer.sampleRate);
       const supplied = item.loopStartSeconds !== undefined && item.loopEndSeconds !== undefined && item.loopStartSeconds >= 0 && item.loopEndSeconds > item.loopStartSeconds && item.loopEndSeconds <= buffer.duration;
-      const lowNote = item.lowNote ?? 0, highNote = item.highNote ?? 127;
-      if (!Number.isInteger(lowNote) || !Number.isInteger(highNote) || lowNote < 0 || highNote > 127 || lowNote > item.rootNote || highNote < item.rootNote) throw new Error('Keyboard sample key range must include its root note and stay within MIDI 0–127.');
-      return { rootNote: item.rootNote, lowNote, highNote, lowVelocity, highVelocity, articulation: item.articulation ?? 'sustain', roundRobinGroup: item.roundRobinGroup, buffer,
+      if ((item.lowNote === undefined) !== (item.highNote === undefined) || (item.lowNote !== undefined && (!Number.isInteger(item.lowNote) || item.lowNote < 0 || item.lowNote > item.rootNote || !Number.isInteger(item.highNote) || item.highNote! < item.rootNote || item.highNote! > 127))) throw new Error('Keyboard sample key range must include its root note and stay within MIDI 0–127.');
+      return { rootNote: item.rootNote, lowNote: item.lowNote, highNote: item.highNote, lowVelocity, highVelocity, articulation: item.articulation ?? 'sustain', roundRobinGroup: item.roundRobinGroup, buffer,
         loopStart: item.articulation === 'attack' ? undefined : supplied ? item.loopStartSeconds : detected?.startSeconds,
         loopEnd: item.articulation === 'attack' ? undefined : supplied ? item.loopEndSeconds : detected?.endSeconds };
     }));
@@ -229,9 +228,8 @@ export class AudioEngine implements RackModule {
       if (!Number.isInteger(item.rootNote) || item.rootNote < 0 || item.rootNote > 127) throw new Error('Fretted sample root note must be between 0 and 127.');
       const lowVelocity = item.lowVelocity ?? 1, highVelocity = item.highVelocity ?? 127;
       if (!Number.isInteger(lowVelocity) || lowVelocity < 1 || !Number.isInteger(highVelocity) || highVelocity > 127 || lowVelocity > highVelocity) throw new Error('Fretted sample velocity range must be between 1 and 127.');
-      const lowNote = item.lowNote ?? 0, highNote = item.highNote ?? 127;
-      if (!Number.isInteger(lowNote) || !Number.isInteger(highNote) || lowNote < 0 || highNote > 127 || lowNote > item.rootNote || highNote < item.rootNote) throw new Error('Fretted sample key range must include its root note and stay within MIDI 0–127.');
-      return { rootNote: item.rootNote, lowNote, highNote, lowVelocity, highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: await context.decodeAudioData(item.data.slice(0)) };
+      if ((item.lowNote === undefined) !== (item.highNote === undefined) || (item.lowNote !== undefined && (!Number.isInteger(item.lowNote) || item.lowNote < 0 || item.lowNote > item.rootNote || !Number.isInteger(item.highNote) || item.highNote! < item.rootNote || item.highNote! > 127))) throw new Error('Fretted sample key range must include its root note and stay within MIDI 0–127.');
+      return { rootNote: item.rootNote, lowNote: item.lowNote, highNote: item.highNote, lowVelocity, highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: await context.decodeAudioData(item.data.slice(0)) };
     }));
     this.frettedSampleBuffers.clear(); this.frettedRoundRobinCounters.clear();
     for (const item of decoded) { const zones = this.frettedSampleBuffers.get(item.rootNote) ?? []; zones.push({ lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer }); this.frettedSampleBuffers.set(item.rootNote, zones); }
