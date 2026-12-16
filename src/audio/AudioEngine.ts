@@ -381,7 +381,7 @@ export class AudioEngine implements RackModule {
       const nearest = selectSampleRoot(this.keyboardSampleBuffers.entries(), pitch)!;
       const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
       const layer = nearest[1].find(item => velocityMidi >= item.lowVelocity && velocityMidi <= item.highVelocity)
-        ?? nearest[1].sort((a, b) => Math.abs((a.lowVelocity + a.highVelocity) / 2 - velocityMidi) - Math.abs((b.lowVelocity + b.highVelocity) / 2 - velocityMidi))[0]!;
+        ?? [...nearest[1]].sort((a, b) => Math.abs((a.lowVelocity + a.highVelocity) / 2 - velocityMidi) - Math.abs((b.lowVelocity + b.highVelocity) / 2 - velocityMidi))[0]!;
       const ratio = midiToFrequency(pitch) / midiToFrequency(nearest[0]);
       const matching = nearest[1].filter(item => velocityMidi >= item.lowVelocity && velocityMidi <= item.highVelocity);
       const chosen = matching.length ? matching : nearest[1].filter(item => item.lowVelocity === layer.lowVelocity && item.highVelocity === layer.highVelocity);
