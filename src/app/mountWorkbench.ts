@@ -1115,8 +1115,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               const patch = saved.instrument.family === 'keyboard' ? {
                 keyboardSampleAssetIds: mapping,
                 keyboardSampleZones: saved.instrument.zones.map(zone => ({
-                  rootNote: zone.rootNote, assetId: zone.assetId,
-                  lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup,
+                  rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId,
+                  lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup,
                 })),
                 instrumentEnvelope: saved.instrument.envelope,
               } : saved.instrument.family === 'drum-pad' ? { drumKitAssetIds: mapping, drumKitSampleZones: saved.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })) } : { frettedSampleAssetIds: mapping, frettedSampleZones: saved.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup })), instrumentEnvelope: saved.instrument.envelope };
