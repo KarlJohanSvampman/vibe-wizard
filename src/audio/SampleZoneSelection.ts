@@ -8,8 +8,8 @@ export function selectSampleRoot<T extends KeyRangedSampleZone>(
   const all = [...entries];
   if (!all.length || !Number.isFinite(pitch)) return undefined;
   const covering = all.filter(([, zones]) => zones.some(zone =>
-    (zone.lowNote === undefined || pitch >= zone.lowNote) &&
-    (zone.highNote === undefined || pitch <= zone.highNote)
+    zone.lowNote !== undefined && zone.highNote !== undefined &&
+    pitch >= zone.lowNote && pitch <= zone.highNote
   ));
   const candidates = covering.length ? covering : all;
   candidates.sort((a, b) => Math.abs(a[0] - pitch) - Math.abs(b[0] - pitch));
