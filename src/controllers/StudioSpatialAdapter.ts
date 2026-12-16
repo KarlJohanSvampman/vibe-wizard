@@ -5,7 +5,7 @@ import {
 } from 'three';
 import type { StudioObjectPlacement } from './ControllerModel.js';
 import { normalizeTurntableScratchPoint, resolveTurntablePinch } from './turntable/TurntableScratchMapping.js';
-import { mapStrikeVelocity } from './StrikeVelocity.js';
+import { StrikeVelocityTracker } from './StrikeVelocityTracker.js';
 
 /** Recognisable procedural studio props, plus a hand-scratchable VR turntable. */
 export class StudioSpatialAdapter {
@@ -16,8 +16,7 @@ export class StudioSpatialAdapter {
   private readonly handWorld = new Vector3();
   private readonly handLocal = new Vector3();
   private readonly activeInstrumentNotes = new Map<string, { trackId: string; noteId: string; sourceId: string; mesh: Mesh; baseScaleY: number; oneShot: boolean; baseEmissive: number; baseEmissiveIntensity: number }>();
-  private readonly previousFingerPositions = new Map<'left' | 'right', Vector3>();
-  private readonly previousFingerTimes = new Map<'left' | 'right', number>();
+  private readonly strikeVelocityTrackers = new Map<'left' | 'right', StrikeVelocityTracker>();
   private readonly controllerTriggerDown = new Map<'left' | 'right', boolean>();
   private readonly controllerActive = new Map<'left' | 'right', { trackId: string; sourceId: string; noteId: string; mesh: Mesh; oneShot: boolean }>();
   private readonly controllerRaycaster = new Raycaster();
@@ -795,22 +794,20 @@ export class StudioSpatialAdapter {
       const joint = source?.hand?.get('index-finger-tip');
       const pose = joint ? frame.getPose(joint, reference) : undefined;
       if (!pose) {
-        this.previousFingerPositions.delete(hand);
-        this.previousFingerTimes.delete(hand);
+        this.strikeVelocityTrackers.delete(hand);
         continue;
       }
       const point = new Vector3(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
       this.world.player.localToWorld(point);
-      const previous = this.previousFingerPositions.get(hand);
-      const previousAt = this.previousFingerTimes.get(hand);
-      const elapsed = previousAt === undefined ? 0 : Math.max(0.001, now - previousAt);
-      // MIDI velocity follows the downward strike component, not sideways
-      // hand travel. A soft floor keeps gentle presses audible; fast strikes
-      // reach the top of the range without being affected by frame rate.
-      const downwardSpeed = previous && elapsed > 0 ? Math.max(0, (previous.y - point.y) / elapsed) : 0;
-      const velocity = mapStrikeVelocity(downwardSpeed);
-      this.previousFingerPositions.set(hand, point.clone());
-      this.previousFingerTimes.set(hand, now);
+      // Estimate impact from a smoothed downward-speed envelope. A short
+      // peak hold lets the contact frame retain the strike's real velocity
+      // even when hand tracking reports contact one or two frames later.
+      let velocityTracker = this.strikeVelocityTrackers.get(hand);
+      if (!velocityTracker) {
+        velocityTracker = new StrikeVelocityTracker();
+        this.strikeVelocityTrackers.set(hand, velocityTracker);
+      }
+      const velocity = velocityTracker.update(point.y, now);
 
       const candidates: Array<{ placement: StudioObjectPlacement; mesh: Mesh; pitch: number; oneShot: boolean; score: number }> = [];
       for (const placement of this.placements) {
