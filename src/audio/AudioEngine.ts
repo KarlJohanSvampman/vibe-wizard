@@ -197,7 +197,7 @@ export class AudioEngine implements RackModule {
     this.drumRoundRobinCounters.clear();
     for (const item of decoded) {
       const zones = this.drumSampleBuffers.get(item.pitch) ?? [];
-      zones.push({ lowNote: item.lowNote, highNote: item.highNote, lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer });
+      zones.push({ lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer });
       this.drumSampleBuffers.set(item.pitch, zones);
     }
   }
@@ -232,7 +232,7 @@ export class AudioEngine implements RackModule {
       return { rootNote: item.rootNote, lowNote: item.lowNote, highNote: item.highNote, lowVelocity, highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: await context.decodeAudioData(item.data.slice(0)) };
     }));
     this.frettedSampleBuffers.clear(); this.frettedRoundRobinCounters.clear();
-    for (const item of decoded) { const zones = this.frettedSampleBuffers.get(item.rootNote) ?? []; zones.push({ lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer }); this.frettedSampleBuffers.set(item.rootNote, zones); }
+    for (const item of decoded) { const zones = this.frettedSampleBuffers.get(item.rootNote) ?? []; zones.push({ lowNote: item.lowNote, highNote: item.highNote, lowVelocity: item.lowVelocity, highVelocity: item.highVelocity, roundRobinGroup: item.roundRobinGroup, buffer: item.buffer }); this.frettedSampleBuffers.set(item.rootNote, zones); }
   }
   get hasFrettedSamples(): boolean { return this.frettedSampleBuffers.size > 0; }
   get hasKeyboardSamples(): boolean { return this.keyboardSampleBuffers.size > 0; }
