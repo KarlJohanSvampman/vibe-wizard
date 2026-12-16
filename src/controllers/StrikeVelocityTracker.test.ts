@@ -17,7 +17,12 @@ describe('StrikeVelocityTracker', () => {
 
     tracker.update(1, 2 / 60);
     const upward = tracker.update(1.015, 3 / 60);
-    expect(upward).toBeLessThan(downward);
+    // The impact peak is intentionally retained for a few frames so delayed
+    // collision detection does not lose the strike's velocity.
+    expect(upward).toBe(downward);
+
+    const decayed = tracker.update(1.015, 6 / 60);
+    expect(decayed).toBeLessThan(downward);
   });
 
   it('holds a recent impact peak briefly for delayed contact detection', () => {
