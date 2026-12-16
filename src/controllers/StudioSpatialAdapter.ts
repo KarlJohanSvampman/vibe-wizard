@@ -977,8 +977,6 @@ export class StudioSpatialAdapter {
     }
     this.controllerActive.clear();
     this.controllerTriggerDown.clear();
-    this.previousFingerPositions.clear();
-    this.previousFingerTimes.clear();
   }
 
 
