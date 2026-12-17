@@ -3,6 +3,9 @@ import type { InstrumentArticulation, InstrumentEnvelope, InstrumentFamily, Inst
 export interface InstrumentSampleTarget {
   readonly id: string;
   readonly rootNote: number;
+  /** Note coverage bounds; optional for templates saved before range metadata was added. */
+  readonly lowNote?: number;
+  readonly highNote?: number;
   readonly lowVelocity: number;
   readonly highVelocity: number;
   readonly articulation: InstrumentArticulation;
@@ -48,6 +51,8 @@ export function createInstrumentTemplate(instrument: InstrumentPackage): Instrum
     targets: instrument.zones.map(zone => ({
       id: zone.id,
       rootNote: zone.rootNote,
+      lowNote: zone.lowNote,
+      highNote: zone.highNote,
       lowVelocity: zone.lowVelocity,
       highVelocity: zone.highVelocity,
       articulation: zone.articulation,
@@ -77,6 +82,10 @@ export function validateInstrumentTemplate(template: InstrumentTemplate): string
     ids.add(target.id);
     if (!Number.isInteger(target.rootNote) || target.rootNote < template.noteMin || target.rootNote > template.noteMax) {
       errors.push('Instrument template target has an invalid root note: ' + target.id);
+    }
+    if ((target.lowNote !== undefined || target.highNote !== undefined) &&
+        (!Number.isInteger(target.lowNote) || !Number.isInteger(target.highNote) || target.lowNote! < template.noteMin || target.highNote! > template.noteMax || target.lowNote! > target.rootNote || target.rootNote > target.highNote!)) {
+      errors.push('Instrument template target has an invalid note range: ' + target.id);
     }
     if (!Number.isInteger(target.lowVelocity) || !Number.isInteger(target.highVelocity) ||
         target.lowVelocity < 1 || target.highVelocity > 127 || target.lowVelocity > target.highVelocity) {
