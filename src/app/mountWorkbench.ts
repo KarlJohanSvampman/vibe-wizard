@@ -2341,7 +2341,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           status.textContent = selectedTrack.keyboardSampleAssetIds ? 'Generated keyboard samples are linked to this project track.' : 'Creates ten closely spaced notes with three velocity layers for more consistent tone across the keyboard.';
           generate.addEventListener('click', () => {
             const endpoint = aiServiceUrlInput.value.trim();
-            if (!endpoint || !prompt.value.trim() || !nameInput.value.trim()) { status.textContent = 'Set the AI audio service URL and enter an instrument name and prompt.'; return; }
+            if (!prompt.value.trim()) { status.textContent = 'Enter an instrument prompt.'; return; }
             if (recorder.isRecording || anyTransportPlaying() || generationAbortController) return;
             const controller = new AbortController(); generationAbortController = controller; generate.disabled = true;
             void (async () => {
@@ -2361,6 +2361,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                   }
                   await persistProject(); status.textContent = 'Reused saved keyboard “' + instrument.name + '” — no samples regenerated.'; updateProjectUi(); return;
                 }
+                if (!endpoint || !nameInput.value.trim()) throw new Error('Set the AI audio service URL and enter an instrument name to generate new samples.');
                 const generated = await generateKeyboardInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim(), velocityLayers: 3 },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
@@ -2410,7 +2411,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           status.textContent = selectedTrack.frettedSampleAssetIds ? 'Six open-string samples are linked to this track.' : 'Creates six open-string samples for the existing guitar fretboard and strum controller.';
           generate.addEventListener('click', () => {
             const endpoint = aiServiceUrlInput.value.trim();
-            if (!endpoint || !prompt.value.trim() || !nameInput.value.trim()) { status.textContent = 'Set the AI audio service URL and enter an instrument name and prompt.'; return; }
+            if (!prompt.value.trim()) { status.textContent = 'Enter an instrument prompt.'; return; }
             if (recorder.isRecording || anyTransportPlaying() || generationAbortController) return;
             const controller = new AbortController(); generationAbortController = controller; generate.disabled = true;
             void (async () => {
@@ -2430,6 +2431,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
                   }
                   await persistProject(); status.textContent = 'Reused saved guitar “' + instrument.name + '” — no samples regenerated.'; updateProjectUi(); return;
                 }
+                if (!endpoint || !nameInput.value.trim()) throw new Error('Set the AI audio service URL and enter an instrument name to generate new samples.');
                 const generated = await generateFrettedInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'fretted-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
