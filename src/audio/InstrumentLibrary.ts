@@ -1,10 +1,13 @@
 import type { AudioAssetStore } from './AudioAssetStore.js';
 import type { InstrumentPackage } from './InstrumentPackage.js';
 import { validateInstrumentPackage } from './InstrumentPackage.js';
+import { createInstrumentTemplate, validateInstrumentTemplate, type InstrumentTemplate } from './InstrumentTemplate.js';
 
 export interface SavedInstrument {
   readonly librarySchemaVersion: 1;
   readonly instrument: InstrumentPackage;
+  /** Independent regeneration recipe; optional when reading legacy library records. */
+  readonly template?: InstrumentTemplate;
   readonly savedAt: string;
   readonly updatedAt: string;
   readonly tags: readonly string[];
@@ -12,7 +15,7 @@ export interface SavedInstrument {
 }
 
 export interface InstrumentLibraryStore {
-  save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[]): Promise<SavedInstrument>;
+  save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[], template?: InstrumentTemplate): Promise<SavedInstrument>;
   load(id: string): Promise<SavedInstrument | undefined>;
   list(family?: InstrumentPackage['family']): Promise<SavedInstrument[]>;
   findExact(family: InstrumentPackage['family'], prompt: string): Promise<SavedInstrument | undefined>;
@@ -31,6 +34,7 @@ function cloneEntry(entry: SavedInstrument): SavedInstrument {
       ...entry.instrument,
       zones: entry.instrument.zones.map(zone => ({ ...zone })),
     },
+    ...(entry.template ? { template: { ...entry.template, articulations: [...entry.template.articulations], targets: entry.template.targets.map(target => ({ ...target })), ...(entry.template.envelope ? { envelope: { ...entry.template.envelope } } : {}) } } : {}),
     tags: [...entry.tags],
     collections: [...(entry.collections ?? [])],
   };
@@ -64,7 +68,7 @@ export class IndexedDbInstrumentLibrary implements InstrumentLibraryStore {
     this.database = openDatabase(factory);
   }
 
-  async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[]): Promise<SavedInstrument> {
+  async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[], template?: InstrumentTemplate): Promise<SavedInstrument> {
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
     const missing = await Promise.all(instrument.zones.map(async zone => ({
@@ -75,10 +79,15 @@ export class IndexedDbInstrumentLibrary implements InstrumentLibraryStore {
     if (absent.length) throw new Error('Cannot save instrument; missing audio assets: ' + absent.map(item => item.zone.assetId).join(', '));
 
     const previous = await this.load(instrument.id);
+    const savedTemplate = template ?? previous?.template ?? createInstrumentTemplate(instrument);
+    const templateErrors = validateInstrumentTemplate(savedTemplate);
+    if (templateErrors.length) throw new Error('Cannot save invalid instrument template: ' + templateErrors.join(' '));
+    if (savedTemplate.id !== instrument.id || savedTemplate.family !== instrument.family) throw new Error('Instrument template must match the saved instrument ID and family.');
     const now = new Date().toISOString();
     const entry: SavedInstrument = {
       librarySchemaVersion: 1,
       instrument: { ...instrument, zones: instrument.zones.map(zone => ({ ...zone })) },
+      template: savedTemplate,
       savedAt: previous?.savedAt ?? now,
       updatedAt: now,
       tags: [...new Set((tags ?? previous?.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
@@ -155,17 +164,22 @@ export class MemoryInstrumentLibrary implements InstrumentLibraryStore {
 
   constructor(private readonly assets: AudioAssetStore) {}
 
-  async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[]): Promise<SavedInstrument> {
+  async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[], template?: InstrumentTemplate): Promise<SavedInstrument> {
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
     for (const zone of instrument.zones) {
       if (!await this.assets.load(zone.assetId)) throw new Error('Cannot save instrument; missing audio asset: ' + zone.assetId);
     }
     const previous = this.entries.get(instrument.id);
+    const savedTemplate = template ?? previous?.template ?? createInstrumentTemplate(instrument);
+    const templateErrors = validateInstrumentTemplate(savedTemplate);
+    if (templateErrors.length) throw new Error('Cannot save invalid instrument template: ' + templateErrors.join(' '));
+    if (savedTemplate.id !== instrument.id || savedTemplate.family !== instrument.family) throw new Error('Instrument template must match the saved instrument ID and family.');
     const now = new Date().toISOString();
     const entry: SavedInstrument = {
       librarySchemaVersion: 1,
       instrument: { ...instrument, zones: instrument.zones.map(zone => ({ ...zone })) },
+      template: savedTemplate,
       savedAt: previous?.savedAt ?? now,
       updatedAt: now,
       tags: [...new Set((tags ?? previous?.tags ?? []).map(tag => tag.trim()).filter(Boolean))],
