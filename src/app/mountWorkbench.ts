@@ -1078,12 +1078,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             const regenerate = document.createElement('button'); regenerate.type = 'button'; regenerate.className = 'transport-button'; regenerate.textContent = '↻ Regenerate';
             regenerate.setAttribute('aria-label', 'Regenerate sample ' + (index + 1));
             const target = entry.template?.targets.find(item => item.id === zone.id);
-            regenerate.disabled = !target || !aiServiceUrlInput.value.trim() || Boolean(generationAbortController) || recorder.isRecording || anyTransportPlaying();
+            regenerate.disabled = !target || !aiServiceUrlInput?.value.trim() || Boolean(generationAbortController) || recorder.isRecording || anyTransportPlaying();
             regenerate.title = !target ? 'This instrument has no saved regeneration target for this sample.' :
-              !aiServiceUrlInput.value.trim() ? 'Set the AI audio service URL in the AI Sampler panel first.' :
+              !aiServiceUrlInput?.value.trim() ? 'Set the AI audio service URL in the AI Sampler panel first.' :
               'Generate a replacement for this sample only; all other mappings and the previous asset are preserved.';
             regenerate.addEventListener('click', () => { void (async () => {
-              if (!target || !aiServiceUrlInput.value.trim()) return;
+              if (!target || !aiServiceUrlInput?.value.trim()) return;
               if (recorder.isRecording || anyTransportPlaying() || generationAbortController) {
                 libraryStatus.textContent = 'Stop recording, playback or other generation first.';
                 return;
@@ -1094,7 +1094,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               libraryStatus.textContent = 'Regenerating ' + entry.instrument.name + ' · ' + target.id + '…';
               try {
                 const result = await regenerateInstrumentSample(
-                  new HttpAudioGenerationProvider(aiServiceUrlInput.value.trim()),
+                  new HttpAudioGenerationProvider(aiServiceUrlInput?.value.trim() ?? ''),
                   sampleAssets, instrumentLibrary, entry.instrument.id, target.id,
                   { signal: controller.signal },
                 );
@@ -1116,15 +1116,15 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               const missingLabel = document.createElement('span');
               missingLabel.textContent = 'Missing sample · MIDI ' + missing.rootNote + ' · ' + missing.articulation + ' · velocity ' + missing.lowVelocity + '–' + missing.highVelocity;
               const fill = document.createElement('button'); fill.type = 'button'; fill.className = 'transport-button'; fill.textContent = '＋ Generate';
-              fill.disabled = !aiServiceUrlInput.value.trim() || Boolean(generationAbortController) || recorder.isRecording || anyTransportPlaying();
-              fill.title = !aiServiceUrlInput.value.trim() ? 'Set the AI audio service URL in the AI Sampler panel first.' : 'Generate this missing sample target without rebuilding the instrument.';
+              fill.disabled = !aiServiceUrlInput?.value.trim() || Boolean(generationAbortController) || recorder.isRecording || anyTransportPlaying();
+              fill.title = !aiServiceUrlInput?.value.trim() ? 'Set the AI audio service URL in the AI Sampler panel first.' : 'Generate this missing sample target without rebuilding the instrument.';
               fill.addEventListener('click', () => { void (async () => {
-                if (!entry.template || !aiServiceUrlInput.value.trim()) return;
+                if (!entry.template || !aiServiceUrlInput?.value.trim()) return;
                 if (recorder.isRecording || anyTransportPlaying() || generationAbortController) { libraryStatus.textContent = 'Stop recording, playback or other generation first.'; return; }
                 const controller = new AbortController(); generationAbortController = controller; fill.disabled = true;
                 libraryStatus.textContent = 'Generating missing sample · ' + missing.id + '…';
                 try {
-                  const result = await regenerateInstrumentSample(new HttpAudioGenerationProvider(aiServiceUrlInput.value.trim()), sampleAssets, instrumentLibrary, entry.instrument.id, missing.id, { signal: controller.signal });
+                  const result = await regenerateInstrumentSample(new HttpAudioGenerationProvider(aiServiceUrlInput?.value.trim() ?? ''), sampleAssets, instrumentLibrary, entry.instrument.id, missing.id, { signal: controller.signal });
                   libraryStatus.textContent = 'Added missing sample: ' + result.asset.name + '.';
                 } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not generate missing sample.'; }
                 finally { generationAbortController = undefined; updateProjectUi(); await refreshInstrumentLibrary(); }
