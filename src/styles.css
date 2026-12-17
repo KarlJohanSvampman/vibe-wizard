@@ -1554,3 +1554,14 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   .instrument-library-toolbar .instrument-library-sort,
   .instrument-library-toolbar .instrument-library-manage-collections { flex: 1 1 100%; max-width: none; }
 }
+
+
+/* Targeted instrument sample coverage and regeneration states */
+.instrument-library-sample.is-missing {
+  padding: 8px;
+  border: 1px dashed rgba(255, 190, 115, .28);
+  border-radius: 7px;
+  background: rgba(255, 190, 115, .045);
+}
+.instrument-library-sample.is-missing span { color: #e4bd8c; }
+.instrument-library-sample .transport-button:disabled { opacity: .42; cursor: not-allowed; }
