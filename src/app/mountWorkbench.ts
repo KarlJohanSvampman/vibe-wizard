@@ -2347,7 +2347,20 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
             void (async () => {
               try {
                 const existing = await instrumentLibrary.findExact('keyboard', prompt.value.trim());
-                if (existing) { status.textContent = 'An exact prompt match is already saved as “' + existing.instrument.name + '”. Choose it from Load saved keyboard instead of generating it again.'; return; }
+                if (existing) {
+                  const instrument = existing.instrument;
+                  const keyboardSampleAssetIds: Record<string, string> = {};
+                  for (const zone of instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                  const keyboardSampleZones = instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds }));
+                  const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: instrument.envelope }); projectHistory.commit(beforeEdit, project);
+                  const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Keyboard track disappeared.');
+                  const resources = ensureTrackRuntime(track, false);
+                  if (audioReady) {
+                    const mapped = await Promise.all(instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, data: asset.data }; }));
+                    await resources.instrument.loadKeyboardSamples(mapped);
+                  }
+                  await persistProject(); status.textContent = 'Reused saved keyboard “' + instrument.name + '” — no samples regenerated.'; updateProjectUi(); return;
+                }
                 const generated = await generateKeyboardInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'keyboard-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim(), velocityLayers: 3 },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
@@ -2403,7 +2416,20 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
             void (async () => {
               try {
                 const existing = await instrumentLibrary.findExact('fretted', prompt.value.trim());
-                if (existing) { status.textContent = 'An exact prompt match is already saved as “' + existing.instrument.name + '”. Choose it from Load saved guitar instead of generating it again.'; return; }
+                if (existing) {
+                  const instrument = existing.instrument;
+                  const frettedSampleAssetIds: Record<string, string> = {};
+                  for (const zone of instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                  const frettedSampleZones = instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                  const beforeEdit = project; project = updateProjectTrack(project, selectedTrack.id, { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: instrument.envelope }); projectHistory.commit(beforeEdit, project);
+                  const track = project.tracks.find(item => item.id === selectedTrack.id); if (!track) throw new Error('Guitar track disappeared.');
+                  const resources = ensureTrackRuntime(track, false);
+                  if (audioReady) {
+                    const mapped = await Promise.all(instrument.zones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Missing saved sample: ' + zone.assetId); return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: asset.data }; }));
+                    await resources.instrument.loadFrettedSamples(mapped);
+                  }
+                  await persistProject(); status.textContent = 'Reused saved guitar “' + instrument.name + '” — no samples regenerated.'; updateProjectUi(); return;
+                }
                 const generated = await generateFrettedInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets,
                   { id: 'fretted-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)), name: nameInput.value.trim(), prompt: prompt.value.trim() },
                   progress => { status.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total; }, controller.signal);
