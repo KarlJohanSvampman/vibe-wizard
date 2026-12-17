@@ -42,6 +42,8 @@ describe('instrument library', () => {
     const saved = await library.save(packageFixture(), ['generated', 'guitar']);
 
     expect(saved.instrument.name).toBe('Clean electric guitar');
+    expect(saved.template?.prompt).toBe(saved.instrument.prompt);
+    expect(saved.template?.targets.map(target => target.id)).toEqual(['low-e']);
     expect((await library.findExact('fretted', ' clean single-coil electric guitar, warm studio tone '))?.instrument.id)
       .toBe('guitar-clean-01');
     expect((await library.list('fretted')).map(item => item.instrument.id)).toEqual(['guitar-clean-01']);
@@ -60,8 +62,10 @@ describe('instrument library', () => {
     const library = new MemoryInstrumentLibrary(assets);
     await library.save(packageFixture());
 
+    const beforeRename = await library.load('guitar-clean-01');
     const renamed = await library.rename('guitar-clean-01', 'Studio Clean Guitar');
     expect(renamed.instrument.name).toBe('Studio Clean Guitar');
+    expect(renamed.template?.prompt).toBe(beforeRename?.template?.prompt);
     expect(renamed.instrument.zones[0]?.assetId).toBe('sample-low-e');
   });
 
@@ -77,7 +81,9 @@ describe('instrument library', () => {
     const library = new MemoryInstrumentLibrary(assets);
     await library.save(packageFixture(), ['generated'], ['Ambient', 'Cinematic']);
 
+    const originalTemplate = (await library.load('guitar-clean-01'))?.template;
     const tagsUpdated = await library.save(packageFixture(), ['reviewed']);
+    expect(tagsUpdated.template).toEqual(originalTemplate);
     expect(tagsUpdated.tags).toEqual(['reviewed']);
     expect(tagsUpdated.collections).toEqual(['Ambient', 'Cinematic']);
 
