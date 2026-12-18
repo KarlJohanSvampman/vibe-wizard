@@ -9,7 +9,7 @@ import { AudioEffectChain } from '../rack/AudioEffectChain.js';
 import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
 import { createInstrumentLibrary } from '../audio/InstrumentLibrary.js';
-import { calculateInstrumentSampleCoverage } from '../audio/InstrumentTemplate.js';
+import { calculateInstrumentSampleCoverage, findMissingInstrumentAssets } from '../audio/InstrumentTemplate.js';
 import { regenerateInstrumentSample } from '../audio/InstrumentSampleRegeneration.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
 import { generateBeatPattern, type BeatStyle } from '../audio/BeatPatternGeneration.js';
@@ -1018,14 +1018,21 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           const sampleDetails = document.createElement('details'); sampleDetails.className = 'instrument-library-details';
           const sampleSummary = document.createElement('summary');
           const coverage = entry.template ? calculateInstrumentSampleCoverage(entry.template, entry.instrument) : undefined;
+          const missingAssetZones = await findMissingInstrumentAssets(entry.instrument, sampleAssets);
+          const missingAssetIds = new Set(missingAssetZones.map(zone => zone.id));
           sampleSummary.textContent = 'Instrument details · ' + entry.instrument.noteMin + '–' + entry.instrument.noteMax + ' MIDI · ' + entry.instrument.velocityLayers + ' velocity layer(s)' +
-            (coverage ? ' · ' + coverage.coveredTargets + '/' + coverage.totalTargets + ' samples (' + coverage.coveragePercent + '%)' : ' · legacy template unavailable');
+            (coverage ? ' · ' + coverage.coveredTargets + '/' + coverage.totalTargets + ' targets (' + coverage.coveragePercent + '%)' : ' · legacy template unavailable') +
+            (missingAssetZones.length ? ' · ' + missingAssetZones.length + ' missing audio file(s)' : '');
           const sampleList = document.createElement('div'); sampleList.className = 'instrument-library-samples';
           for (const [index, zone] of entry.instrument.zones.entries()) {
             const sampleRow = document.createElement('div'); sampleRow.className = 'instrument-library-sample';
             const sampleLabel = document.createElement('span');
-            sampleLabel.textContent = 'Sample ' + (index + 1) + ' · MIDI ' + zone.rootNote + ' · ' + zone.articulation + ' · notes ' + zone.lowNote + '–' + zone.highNote + ' · velocity ' + zone.lowVelocity + '–' + zone.highVelocity;
+            const assetMissing = missingAssetIds.has(zone.id);
+            sampleLabel.textContent = 'Sample ' + (index + 1) + ' · MIDI ' + zone.rootNote + ' · ' + zone.articulation + ' · notes ' + zone.lowNote + '–' + zone.highNote + ' · velocity ' + zone.lowVelocity + '–' + zone.highVelocity +
+              (assetMissing ? ' · AUDIO FILE MISSING' : '');
             const audition = document.createElement('button'); audition.type = 'button'; audition.className = 'transport-button'; audition.textContent = '▶';
+            audition.disabled = assetMissing;
+            audition.title = assetMissing ? 'The stored audio asset is missing; regenerate this sample to repair it.' : 'Audition this sample.';
             audition.setAttribute('aria-label', 'Audition sample ' + (index + 1));
             audition.addEventListener('click', () => { void playLibrarySample(entry, zone, 'sample ' + (index + 1)); });
             const editMapping = document.createElement('button'); editMapping.type = 'button'; editMapping.className = 'transport-button'; editMapping.textContent = 'Edit mapping';
@@ -1075,13 +1082,14 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               })(); });
               editor.append(saveMapping); sampleList.append(editor); editMapping.textContent = 'Close editor';
             });
-            const regenerate = document.createElement('button'); regenerate.type = 'button'; regenerate.className = 'transport-button'; regenerate.textContent = '↻ Regenerate';
-            regenerate.setAttribute('aria-label', 'Regenerate sample ' + (index + 1));
+            const regenerate = document.createElement('button'); regenerate.type = 'button'; regenerate.className = 'transport-button'; regenerate.textContent = assetMissing ? '↻ Repair' : '↻ Regenerate';
+            regenerate.setAttribute('aria-label', (assetMissing ? 'Repair' : 'Regenerate') + ' sample ' + (index + 1));
             const target = entry.template?.targets.find(item => item.id === zone.id);
             regenerate.disabled = !target || !aiServiceUrlInput?.value.trim() || Boolean(generationAbortController) || recorder.isRecording || anyTransportPlaying();
             regenerate.title = !target ? 'This instrument has no saved regeneration target for this sample.' :
               !aiServiceUrlInput?.value.trim() ? 'Set the AI audio service URL in the AI Sampler panel first.' :
-              'Generate a replacement for this sample only; all other mappings and the previous asset are preserved.';
+              assetMissing ? 'Restore the missing audio file by regenerating this sample; other sample mappings are preserved.' :
+                'Generate a replacement for this sample only; all other mappings and the previous asset are preserved.';
             regenerate.addEventListener('click', () => { void (async () => {
               if (!target || !aiServiceUrlInput?.value.trim()) return;
               if (recorder.isRecording || anyTransportPlaying() || generationAbortController) {
