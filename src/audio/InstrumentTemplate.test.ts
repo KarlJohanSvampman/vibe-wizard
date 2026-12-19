@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateInstrumentSampleCoverage,
   createInstrumentTemplate,
+  findMissingInstrumentAssets,
   validateInstrumentTemplate,
 } from './InstrumentTemplate.js';
 import type { InstrumentPackage } from './InstrumentPackage.js';
+import { MemoryAudioAssetStore } from './AudioAssetStore.js';
 
 function fixture(): InstrumentPackage {
   return {
@@ -38,6 +40,19 @@ describe('instrument templates', () => {
     expect(coverage.coveragePercent).toBe(50);
     expect(coverage.missingTargets.map(target => target.id)).toEqual(['hard-c4']);
     expect(partial.zones[0]?.assetId).toBe('asset-soft');
+  });
+
+  it('detects missing binary assets independently of template target coverage', async () => {
+    const instrument = fixture();
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'asset-soft', name: 'Soft C4', mimeType: 'audio/wav',
+      data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString(),
+    });
+
+    const missing = await findMissingInstrumentAssets(instrument, assets);
+    expect(missing.map(zone => zone.id)).toEqual(['hard-c4']);
+    expect(calculateInstrumentSampleCoverage(createInstrumentTemplate(instrument), instrument).coveragePercent).toBe(100);
   });
 
   it('rejects invalid and duplicate target definitions', () => {

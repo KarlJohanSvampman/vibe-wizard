@@ -1,4 +1,5 @@
-import type { InstrumentArticulation, InstrumentEnvelope, InstrumentFamily, InstrumentPackage, ControllerLayout } from './InstrumentPackage.js';
+import type { AudioAssetStore } from './AudioAssetStore.js';
+import type { InstrumentArticulation, InstrumentEnvelope, InstrumentFamily, InstrumentPackage, ControllerLayout, InstrumentSampleZone } from './InstrumentPackage.js';
 
 export interface InstrumentSampleTarget {
   readonly id: string;
@@ -113,4 +114,17 @@ export function calculateInstrumentSampleCoverage(
     missingTargets,
     coveragePercent: totalTargets === 0 ? 100 : Math.round((coveredTargets / totalTargets) * 100),
   };
+}
+
+
+/** Returns zones whose referenced binary audio assets are no longer present. */
+export async function findMissingInstrumentAssets(
+  instrument: InstrumentPackage,
+  assets: AudioAssetStore,
+): Promise<InstrumentSampleZone[]> {
+  const checks = await Promise.all(instrument.zones.map(async zone => ({
+    zone,
+    asset: await assets.load(zone.assetId),
+  })));
+  return checks.filter(item => !item.asset).map(item => item.zone);
 }

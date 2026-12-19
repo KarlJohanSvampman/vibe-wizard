@@ -71,14 +71,15 @@ export class IndexedDbInstrumentLibrary implements InstrumentLibraryStore {
   async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[], template?: InstrumentTemplate): Promise<SavedInstrument> {
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
+    const previous = await this.load(instrument.id);
     const missing = await Promise.all(instrument.zones.map(async zone => ({
       zone,
       asset: await this.assets.load(zone.assetId),
     })));
-    const absent = missing.filter(item => !item.asset);
+    const previousReferences = new Map((previous?.instrument.zones ?? []).map(zone => [zone.id, zone.assetId]));
+    const absent = missing.filter(item => !item.asset &&
+      previousReferences.get(item.zone.id) !== item.zone.assetId);
     if (absent.length) throw new Error('Cannot save instrument; missing audio assets: ' + absent.map(item => item.zone.assetId).join(', '));
-
-    const previous = await this.load(instrument.id);
     const savedTemplate = template ?? previous?.template ?? createInstrumentTemplate(instrument);
     const templateErrors = validateInstrumentTemplate(savedTemplate);
     if (templateErrors.length) throw new Error('Cannot save invalid instrument template: ' + templateErrors.join(' '));
@@ -167,10 +168,13 @@ export class MemoryInstrumentLibrary implements InstrumentLibraryStore {
   async save(instrument: InstrumentPackage, tags?: readonly string[], collections?: readonly string[], template?: InstrumentTemplate): Promise<SavedInstrument> {
     const errors = validateInstrumentPackage(instrument);
     if (errors.length) throw new Error('Cannot save invalid instrument: ' + errors.join(' '));
-    for (const zone of instrument.zones) {
-      if (!await this.assets.load(zone.assetId)) throw new Error('Cannot save instrument; missing audio asset: ' + zone.assetId);
-    }
     const previous = this.entries.get(instrument.id);
+    const previousReferences = new Map((previous?.instrument.zones ?? []).map(zone => [zone.id, zone.assetId]));
+    for (const zone of instrument.zones) {
+      if (!await this.assets.load(zone.assetId) && previousReferences.get(zone.id) !== zone.assetId) {
+        throw new Error('Cannot save instrument; missing audio asset: ' + zone.assetId);
+      }
+    }
     const savedTemplate = template ?? previous?.template ?? createInstrumentTemplate(instrument);
     const templateErrors = validateInstrumentTemplate(savedTemplate);
     if (templateErrors.length) throw new Error('Cannot save invalid instrument template: ' + templateErrors.join(' '));

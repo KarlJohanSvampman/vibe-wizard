@@ -123,6 +123,25 @@ describe('instrument library', () => {
     expect(await assets.load('sample-low-e')).toBeDefined();
   });
 
+  it('allows an existing missing asset reference to remain while another sample is repaired', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({
+      id: 'sample-low-e', name: 'Low E', mimeType: 'audio/wav',
+      data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString(),
+    });
+    const library = new MemoryInstrumentLibrary(assets);
+    const original = await library.save(packageFixture());
+    await assets.delete('sample-low-e');
+
+    const retained = await library.save({ ...original.instrument, name: 'Clean guitar (repairing)' }, original.tags);
+    expect(retained.instrument.zones[0]?.assetId).toBe('sample-low-e');
+
+    await expect(library.save({
+      ...retained.instrument,
+      zones: retained.instrument.zones.map(zone => ({ ...zone, assetId: 'new-missing-asset' })),
+    })).rejects.toThrow('missing audio asset');
+  });
+
   it('rejects manifests whose sample references are missing', async () => {
     const library = new MemoryInstrumentLibrary(new MemoryAudioAssetStore());
     await expect(library.save(packageFixture())).rejects.toThrow('missing audio asset');
