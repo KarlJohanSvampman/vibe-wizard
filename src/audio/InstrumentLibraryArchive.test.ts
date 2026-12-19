@@ -44,12 +44,18 @@ describe('InstrumentLibraryArchive', () => {
   });
 
   it('rejects malformed or mismatched archives without writing assets', async () => {
-    const assets = new MemoryAudioAssetStore();
-    const library = new MemoryInstrumentLibrary(assets);
-    await expect(importInstrumentArchive('{bad json', assets, library)).rejects.toThrow('valid JSON');
-    const saved = await library.save({ ...fixture(), id: 'piano-2', zones: [{ ...fixture().zones[0]!, assetId: 'not-in-archive' }] }).catch(() => undefined);
-    expect(saved).toBeUndefined();
-    expect(await assets.list()).toHaveLength(0);
+    const sourceAssets = new MemoryAudioAssetStore();
+    const sourceLibrary = new MemoryInstrumentLibrary(sourceAssets);
+    await sourceAssets.save({ id: 'asset-c4', name: 'C4', mimeType: 'audio/wav',
+      data: new Uint8Array([1, 2, 3]).buffer, updatedAt: '2026-01-01T00:00:00.000Z' });
+    const archive = await exportInstrumentArchive(await sourceLibrary.save(fixture()), sourceAssets);
+    const destinationAssets = new MemoryAudioAssetStore();
+    const destinationLibrary = new MemoryInstrumentLibrary(destinationAssets);
+    await expect(importInstrumentArchive('{bad json', destinationAssets, destinationLibrary)).rejects.toThrow('valid JSON');
+    const mismatched = JSON.parse(archive) as { saved: { instrument: InstrumentPackage } };
+    mismatched.saved.instrument = { ...mismatched.saved.instrument, zones: [{ ...mismatched.saved.instrument.zones[0]!, assetId: 'not-in-archive' }] };
+    await expect(importInstrumentArchive(JSON.stringify(mismatched), destinationAssets, destinationLibrary)).rejects.toThrow('do not match');
+    expect(await destinationAssets.list()).toHaveLength(0);
   });
 
   it('rolls back newly stored audio if library persistence fails', async () => {
