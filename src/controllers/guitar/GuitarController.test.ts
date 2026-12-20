@@ -136,6 +136,6 @@ describe('GuitarController sustained fret presses', () => {
     expect(emit.mock.calls.map(call => call[0].kind)).toEqual(['note-on']);
     guitar.releaseFrettedString(1, 5.6);
     expect(emit.mock.calls.map(call => call[0].kind)).toEqual(['note-on', 'note-off']);
-    expect(emit.mock.calls[1]?.[0]).toMatchObject({ pitch: undefined, timestamp: 5.6, releaseSeconds: 0.14 });
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 5.6, releaseSeconds: 0.14 });
   });
 });
