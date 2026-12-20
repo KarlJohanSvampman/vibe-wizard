@@ -70,6 +70,7 @@ describe('targeted instrument sample regeneration', () => {
   it('repairs one missing drum-pad sample and preserves the other velocity and round-robin zones', async () => {
     const assets = new MemoryAudioAssetStore();
     await assets.save({ id: 'kick-soft', name: 'Kick soft', mimeType: 'audio/wav', data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString() });
+    await assets.save({ id: 'missing-kick-take', name: 'Kick take 2', mimeType: 'audio/wav', data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString() });
     await assets.save({ id: 'snare-hard', name: 'Snare hard', mimeType: 'audio/wav', data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString() });
     const library = new MemoryInstrumentLibrary(assets);
     const instrument: InstrumentPackage = {
@@ -83,6 +84,7 @@ describe('targeted instrument sample regeneration', () => {
       ],
     };
     await library.save(instrument);
+    await assets.delete('missing-kick-take');
     const provider = fakeProvider();
     const result = await regenerateInstrumentSample(provider, assets, library, instrument.id, 'pad-kick-v1-42-2');
     expect(provider.generateSample).toHaveBeenCalledTimes(1);
