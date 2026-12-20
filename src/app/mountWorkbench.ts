@@ -3035,11 +3035,32 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       const rail = document.createElement('div'); rail.className = 'guitar-neck-frets';
       for (let fret = 0; fret <= 12; fret++) {
         const cell = document.createElement('button'); cell.type = 'button'; cell.className = 'guitar-neck-fret';
-        cell.setAttribute('aria-label', 'Play ' + stringNames[stringIndex] + ' string at fret ' + fret + ' · MIDI ' + guitar.noteAt(stringIndex, fret));
+        cell.dataset.stringIndex = String(stringIndex); cell.dataset.fret = String(fret);
+        cell.setAttribute('aria-label', 'Play ' + stringNames[stringIndex] + ' string at fret ' + fret + ' · MIDI ' + guitar.noteAt(stringIndex, fret) + '. Press and hold to sustain.');
         cell.setAttribute('aria-pressed', String(guitar.getFret(stringIndex) === fret));
         if (guitar.getFret(stringIndex) === fret) cell.classList.add('is-selected');
         if (fret === 0 || fret === 3 || fret === 5 || fret === 7 || fret === 9 || fret === 12) cell.dataset.marker = String(fret);
+        let suppressPointerClick = false;
+        cell.addEventListener('pointerdown', event => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          suppressPointerClick = true;
+          const playedPitch = guitar.holdFrettedNote(stringIndex, fret, 0.78);
+          cell.classList.add('is-held');
+          cell.setPointerCapture(event.pointerId);
+          guitarStatus.textContent = 'Sustaining ' + stringNames[stringIndex] + ' · fret ' + fret + ' · MIDI ' + playedPitch;
+        });
+        const releaseHeldNote = (): void => {
+          if (!cell.classList.contains('is-held')) return;
+          guitar.releaseFrettedString(stringIndex);
+          cell.classList.remove('is-held');
+          guitarStatus.textContent = 'Released ' + stringNames[stringIndex] + ' · fret ' + fret;
+        };
+        cell.addEventListener('pointerup', releaseHeldNote);
+        cell.addEventListener('pointercancel', releaseHeldNote);
+        cell.addEventListener('lostpointercapture', releaseHeldNote);
         cell.addEventListener('click', () => {
+          if (suppressPointerClick) { suppressPointerClick = false; return; }
           const playedPitch = guitar.pluckFret(stringIndex, fret, 0.78);
           refreshGuitar();
           guitarStatus.textContent = 'Played ' + stringNames[stringIndex] + ' string · fret ' + fret + ' · MIDI ' + playedPitch;
