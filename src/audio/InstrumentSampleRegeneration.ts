@@ -33,6 +33,9 @@ function resolveTargetRange(
     const boundaries = [36, ...roots.slice(0, -1).map((root, i) => Math.floor((root + roots[i + 1]!) / 2) + 1), 96];
     return { lowNote: boundaries[index]!, highNote: boundaries[index + 1]! - 1 };
   }
+  if (template.family === 'drum-pad') {
+    return { lowNote: target.rootNote, highNote: target.rootNote };
+  }
   if (template.family === 'fretted') {
     const index = FRETTED_OPEN_STRING_NOTES.indexOf(target.rootNote as typeof FRETTED_OPEN_STRING_NOTES[number]);
     if (index < 0) throw new Error('This legacy fretted target has no recoverable note range: ' + target.id);
