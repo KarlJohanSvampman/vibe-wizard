@@ -126,3 +126,16 @@ describe('GuitarController fretboard interaction', () => {
     expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 3.34 });
   });
 });
+
+
+describe('GuitarController sustained fret presses', () => {
+  it('keeps a fretted note active until the string is released', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 5 });
+    expect(guitar.holdFrettedNote(1, 3, 0.8, 5)).toBe(48);
+    expect(emit.mock.calls.map(call => call[0].kind)).toEqual(['note-on']);
+    guitar.releaseFrettedString(1, 5.6);
+    expect(emit.mock.calls.map(call => call[0].kind)).toEqual(['note-on', 'note-off']);
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ pitch: undefined, timestamp: 5.6, releaseSeconds: 0.14 });
+  });
+});
