@@ -3010,6 +3010,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     syncControllerRoutes(); refreshControllerDesigner(); void persistProject();
   });
 
+  const heldFretCells = new Map<number, HTMLButtonElement>();
   const refreshGuitar = (): void => {
     guitarChordPanel.replaceChildren();
     guitar.chords.forEach((chord, index) => {
@@ -3045,14 +3046,17 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           if (event.button !== 0) return;
           event.preventDefault();
           suppressPointerClick = true;
+          heldFretCells.get(stringIndex)?.classList.remove('is-held');
           const playedPitch = guitar.holdFrettedNote(stringIndex, fret, 0.78);
+          heldFretCells.set(stringIndex, cell);
           cell.classList.add('is-held');
           cell.setPointerCapture(event.pointerId);
           guitarStatus.textContent = 'Sustaining ' + stringNames[stringIndex] + ' · fret ' + fret + ' · MIDI ' + playedPitch;
         });
         const releaseHeldNote = (): void => {
-          if (!cell.classList.contains('is-held')) return;
+          if (heldFretCells.get(stringIndex) !== cell) { cell.classList.remove('is-held'); return; }
           guitar.releaseFrettedString(stringIndex);
+          heldFretCells.delete(stringIndex);
           cell.classList.remove('is-held');
           guitarStatus.textContent = 'Released ' + stringNames[stringIndex] + ' · fret ' + fret;
         };
