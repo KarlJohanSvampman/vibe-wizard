@@ -33,6 +33,7 @@ import { ControllerRuntime } from '../controllers/ControllerRuntime.js';
 import { StudioSpatialAdapter } from '../controllers/StudioSpatialAdapter.js';
 import { createControllerPreset, createControllerInstance, validateControllerPreset, type ControllerComponentDefinition, type ControllerPreset, type ControllerInstance } from '../controllers/ControllerModel.js';
 import { GuitarController } from '../controllers/guitar/GuitarController.js';
+import { loadGuitarChordAssignments, saveGuitarChordAssignments } from '../controllers/guitar/GuitarChordAssignments.js';
 import { GuitarSpatialAdapter } from '../controllers/guitar/GuitarSpatialAdapter.js';
 import { TurntableDeck } from '../controllers/turntable/TurntableDeck.js';
 import { ThereminSpatialAdapter } from '../controllers/theremin/ThereminSpatialAdapter.js';
@@ -378,6 +379,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       else if (event.kind === 'note-off') stopNote(event.sourceId, event.noteId, event.timestamp);
     },
   });
+  const guitarAssignmentStorageKey = 'vibe-wizard:guitar-chords:v1:' + project.id;
+  loadGuitarChordAssignments(guitar, guitarAssignmentStorageKey);
   const turntable = new TurntableDeck(audioRuntime);
   const guitarSpatialAdapter = new GuitarSpatialAdapter(world, guitar);
   const studioSpatialAdapter = new StudioSpatialAdapter(world, placements => {
@@ -3014,7 +3017,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       const select = document.createElement('select'); select.setAttribute('aria-label', 'Assign chord to guitar button ' + (index + 1));
       for (const optionChord of guitar.chordLibrary) { const option = document.createElement('option'); option.value = optionChord.id; option.textContent = optionChord.name; select.append(option); }
       select.value = chord.id;
-      select.addEventListener('change', () => { guitar.assignChord(index, select.value); refreshGuitar(); void persistProject(); });
+      select.addEventListener('change', () => { guitar.assignChord(index, select.value); saveGuitarChordAssignments(guitar, guitarAssignmentStorageKey); refreshGuitar(); });
       const button = document.createElement('button'); button.type = 'button'; button.textContent = String(index + 1) + ' · ' + chord.name;
       button.classList.toggle('is-active', guitar.selectedChord.id === chord.id);
       button.setAttribute('aria-pressed', String(guitar.selectedChord.id === chord.id));
