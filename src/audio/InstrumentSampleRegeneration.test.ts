@@ -99,6 +99,33 @@ describe('targeted instrument sample regeneration', () => {
     expect(result.saved.instrument.zones.find(zone => zone.id === 'pad-snare-v85-127-1')?.assetId).toBe('snare-hard');
   });
 
+
+  it('can add a missing drum-pad target from the saved template', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({ id: 'existing-kick', name: 'Existing kick', mimeType: 'audio/wav', data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString() });
+    const library = new MemoryInstrumentLibrary(assets);
+    const instrument: InstrumentPackage = {
+      schemaVersion: 1, id: 'partial-drum-kit', name: 'Partial Kit', prompt: 'Dusty breakbeat kit',
+      family: 'drum-pad', controller: 'drum-pads', noteMin: 36, noteMax: 38,
+      velocityLayers: 1, createdAt: new Date(0).toISOString(),
+      zones: [{ id: 'pad-kick-v1-127-1', assetId: 'existing-kick', rootNote: 36, lowNote: 36, highNote: 36, lowVelocity: 1, highVelocity: 127, articulation: 'one-shot', roundRobinGroup: 'drum-kick-v0' }],
+    };
+    const template = createInstrumentTemplate(instrument);
+    await library.save(instrument, [], [], {
+      ...template,
+      targets: [...template.targets, {
+        id: 'pad-snare-v1-42-1', rootNote: 38, lowNote: 38, highNote: 38,
+        lowVelocity: 1, highVelocity: 42, articulation: 'one-shot', roundRobinGroup: 'drum-snare-v0',
+      }],
+    });
+    const result = await regenerateInstrumentSample(fakeProvider(), assets, library, instrument.id, 'pad-snare-v1-42-1');
+    expect(result.saved.instrument.zones).toHaveLength(2);
+    expect(result.saved.instrument.zones.find(zone => zone.id === 'pad-snare-v1-42-1')).toMatchObject({
+      assetId: result.asset.id, rootNote: 38, lowNote: 38, highNote: 38,
+      lowVelocity: 1, highVelocity: 42, articulation: 'one-shot', roundRobinGroup: 'drum-snare-v0',
+    });
+  });
+
   it('leaves the saved instrument and assets untouched when generation fails', async () => {
     const { assets, library } = await setup();
     await expect(regenerateInstrumentSample(fakeProvider(true), assets, library, 'keys-regenerate', 'key-60-v1-sustain')).rejects.toThrow('provider failed');
