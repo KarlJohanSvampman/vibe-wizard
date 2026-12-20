@@ -2266,6 +2266,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           const aiGrooveControls = document.createElement('div'); aiGrooveControls.className = 'instrument-library-picker';
           const aiGrooveBars = document.createElement('select'); aiGrooveBars.setAttribute('aria-label', 'AI groove length');
           for (const bars of [1, 2, 4, 8]) { const option = document.createElement('option'); option.value = String(bars); option.textContent = bars + (bars === 1 ? ' bar' : ' bars'); if (bars === 4) option.selected = true; aiGrooveBars.append(option); }
+          const aiGrooveQuantize = document.createElement('select'); aiGrooveQuantize.setAttribute('aria-label', 'AI drum hit quantization');
+          for (const [value, label] of [['off', 'Keep detected timing'], ['quarter', 'Quarter notes'], ['eighth', 'Eighth notes'], ['sixteenth', 'Sixteenth notes'], ['thirty-second', 'Thirty-second notes']] as const) {
+            const option = document.createElement('option'); option.value = value; option.textContent = label; if (value === 'sixteenth') option.selected = true; aiGrooveQuantize.append(option);
+          }
           const aiGrooveGenerate = document.createElement('button'); aiGrooveGenerate.type = 'button'; aiGrooveGenerate.className = 'transport-button'; aiGrooveGenerate.textContent = 'Generate with AI';
           const aiGrooveStatus = document.createElement('p'); aiGrooveStatus.className = 'ai-generation-status'; aiGrooveStatus.setAttribute('role', 'status');
           aiGrooveStatus.textContent = 'Generates an audio loop, keeps the original in the sample library, and transcribes detected hits into editable piano-roll notes. Transcription is approximate.';
@@ -2303,6 +2307,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                   id: clipId, sourceId: selectedTrack.instrumentModuleId, bpm,
                   durationSeconds: Math.min(durationSeconds, decoded.duration),
                   sampleRate: decoded.sampleRate, pcm,
+                  quantize: aiGrooveQuantize.value as 'off' | 'quarter' | 'eighth' | 'sixteenth' | 'thirty-second',
                 });
                 const assetId = globalThis.crypto?.randomUUID?.() ?? 'ai-loop-' + Date.now().toString(36);
                 const now = new Date().toISOString();
@@ -2317,7 +2322,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 await persistProject();
                 await refreshAssetBrowser();
                 const counts = transcribed.classifiedHits;
-                aiGrooveStatus.textContent = 'Created ' + transcribed.hitCount + ' editable hits (' + counts.kick + ' kick, ' + counts.snare + ' snare, ' + counts['hi-hat'] + ' hi-hat, ' + (counts.percussion + counts.unknown) + ' other). Original AI loop saved in the sample library. Review the piano roll: hit classification is approximate.';
+                aiGrooveStatus.textContent = 'Created ' + transcribed.hitCount + ' editable hits (' + counts.kick + ' kick, ' + counts.snare + ' snare, ' + counts['hi-hat'] + ' hi-hat, ' + (counts.percussion + counts.unknown) + ' other). Timing: ' + (aiGrooveQuantize.value === 'off' ? 'detected timing' : aiGrooveQuantize.options[aiGrooveQuantize.selectedIndex]?.textContent) + '. Original AI loop saved in the sample library. Review the piano roll: hit classification is approximate.';
                 updateProjectUi();
               } catch (error) {
                 aiGrooveStatus.textContent = error instanceof Error ? error.message : 'AI groove generation failed.';
@@ -2367,7 +2372,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             }
           });
           grooveControls.append(grooveStyle, grooveBars, grooveComplexity, grooveSwing, grooveGenerate);
-          aiGrooveControls.append(aiGrooveBars, aiGrooveGenerate);
+          aiGrooveControls.append(aiGrooveBars, aiGrooveQuantize, aiGrooveGenerate);
           groovePanel.append(grooveTitle, aiGroovePrompt, aiGrooveControls, aiGrooveStatus, grooveControls, grooveStatus);
           const promptLabel = document.createElement('label');
           promptLabel.className = 'instrument-control';

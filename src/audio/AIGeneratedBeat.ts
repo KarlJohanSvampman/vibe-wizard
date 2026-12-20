@@ -1,6 +1,8 @@
 import type { RecordingClip, RecordedEvent } from '../sequencer/Recorder.js';
 import { classifyDrumHit, detectDrumHits } from '../ai/DrumHitExtraction.js';
 
+export type DrumQuantization = 'off' | 'quarter' | 'eighth' | 'sixteenth' | 'thirty-second';
+
 export interface EditableDrumClipOptions {
   readonly id: string;
   readonly sourceId: string;
@@ -9,6 +11,8 @@ export interface EditableDrumClipOptions {
   readonly sampleRate: number;
   readonly pcm: Float32Array;
   readonly minGapMs?: number;
+  /** Snap detected hits to a musical grid. Defaults to off for backwards compatibility. */
+  readonly quantize?: DrumQuantization;
 }
 
 export interface EditableDrumClipResult {
@@ -29,6 +33,12 @@ export function createEditableDrumClip(options: EditableDrumClipOptions): Editab
   if (!(options.pcm instanceof Float32Array) || !options.pcm.length) throw new Error('Decoded audio is empty.');
   if (!Number.isFinite(options.sampleRate) || options.sampleRate < 8000 || options.sampleRate > 384000) throw new Error('Invalid decoded sample rate.');
 
+  const quantize = options.quantize ?? 'off';
+  const subdivisions: Record<Exclude<DrumQuantization, 'off'>, number> = {
+    quarter: 1, eighth: 2, sixteenth: 4, 'thirty-second': 8,
+  };
+  if (quantize !== 'off' && !(quantize in subdivisions)) throw new Error('Unsupported drum quantization grid.');
+  const gridSeconds = quantize === 'off' ? 0 : (60 / options.bpm) / subdivisions[quantize];
   const hits = detectDrumHits(options.pcm, options.sampleRate, { minGapMs: options.minGapMs ?? 65, tailMs: 260, maxHits: 128 });
   if (!hits.length) throw new Error('No clear drum hits were detected. Try a more percussive prompt or generate another loop.');
 
@@ -41,7 +51,10 @@ export function createEditableDrumClip(options: EditableDrumClipOptions): Editab
     const pitch = classification.suggestedType === 'kick' ? 36
       : classification.suggestedType === 'snare' ? 38
       : classification.suggestedType === 'hi-hat' ? 42 : 47;
-    const offsetSeconds = Math.max(0, Math.min(options.durationSeconds, hit.startSample / options.sampleRate));
+    const detectedOffset = Math.max(0, Math.min(options.durationSeconds, hit.startSample / options.sampleRate));
+    const offsetSeconds = gridSeconds > 0
+      ? Math.min(Math.round(detectedOffset / gridSeconds) * gridSeconds, Math.max(0, options.durationSeconds - 0.001))
+      : detectedOffset;
     const velocity = Math.max(0.2, Math.min(1, 0.45 + hit.strength * 0.55));
     const noteId = 'ai-drum-' + index;
     events.push({
