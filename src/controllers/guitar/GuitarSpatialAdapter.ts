@@ -1,7 +1,7 @@
 import { VisibilityState, type World } from '@iwsdk/core';
 import {
   BoxGeometry, BufferGeometry, ExtrudeGeometry, Group, Line, LineBasicMaterial,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Vector3,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Sprite, SpriteMaterial, CanvasTexture, Vector3,
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
 import { mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
@@ -11,9 +11,13 @@ import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
 export class GuitarSpatialAdapter {
   private readonly root = new Group();
   private readonly pads: Mesh[] = [];
+  private readonly padLabels: Sprite[] = [];
+  private readonly labelCanvases: HTMLCanvasElement[] = [];
+  private readonly labelTextures: CanvasTexture[] = [];
+  private readonly labelNames: string[] = [];
   private readonly stringMaterials: LineBasicMaterial[] = [];
   private readonly activeStringUntil = new Array<number>(6).fill(0);
-  private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial> = [];
+  private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial | SpriteMaterial> = [];
   private readonly ownedGeometries: Array<BoxGeometry | BufferGeometry | ExtrudeGeometry> = [];
   private readonly head = new Vector3();
   private readonly forward = new Vector3();
@@ -42,6 +46,7 @@ export class GuitarSpatialAdapter {
     this.world.scene.remove(this.root);
     for (const geometry of this.ownedGeometries) geometry.dispose();
     for (const material of this.ownedMaterials) material.dispose();
+    for (const texture of this.labelTextures) texture.dispose();
     this.ownedGeometries.length = 0; this.ownedMaterials.length = 0;
   }
 
@@ -94,6 +99,32 @@ export class GuitarSpatialAdapter {
       const pad = new Mesh(geometry, material);
       pad.position.set((index - 2.5) * 0.14, 1.02, 0.04);
       this.root.add(pad); this.pads.push(pad); this.ownedGeometries.push(geometry);
+
+      // Keep the six performance assignments readable while wearing a headset.
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (context) {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = '#ffffff';
+        context.font = 'bold 42px sans-serif';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(this.guitar.chords[index]!.name, canvas.width / 2, canvas.height / 2, 244);
+      }
+      const texture = new CanvasTexture(canvas);
+      texture.needsUpdate = true;
+      const labelMaterial = new SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+      const label = new Sprite(labelMaterial);
+      label.position.set(pad.position.x, pad.position.y, 0.085);
+      label.scale.set(0.15, 0.056, 1);
+      label.renderOrder = 3;
+      this.root.add(label);
+      this.padLabels.push(label);
+      this.labelCanvases.push(canvas);
+      this.labelTextures.push(texture);
+      this.labelNames.push(this.guitar.chords[index]!.name);
+      this.ownedMaterials.push(labelMaterial);
     }
     // A subtle strum target sits over the sound hole.
     const strumGuide = addBox(0.34, 0.018, 0.012, 0, 0.055, 0.09, trim);
@@ -192,6 +223,22 @@ export class GuitarSpatialAdapter {
     this.pads.forEach((pad, index) => {
       (pad.material as MeshBasicMaterial).color.setHex(index === this.guitar.selectedButton ? 0xffb347 : 0x66558a);
       pad.scale.set(1, index === this.guitar.selectedButton ? 1.22 : 1, 1);
+      const chordName = this.guitar.chords[index]!.name;
+      if (chordName !== this.labelNames[index]) {
+        const canvas = this.labelCanvases[index]!;
+        const context = canvas.getContext('2d');
+        if (context) {
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#ffffff';
+          context.font = 'bold 42px sans-serif';
+          context.textAlign = 'center';
+          context.textBaseline = 'middle';
+          context.fillText(chordName, canvas.width / 2, canvas.height / 2, 244);
+          this.labelTextures[index]!.needsUpdate = true;
+          this.labelNames[index] = chordName;
+        }
+      }
+      this.padLabels[index]!.position.y = pad.position.y + (index === this.guitar.selectedButton ? 0.008 : 0);
     });
 
     // Right hand strums across the six-string axis (local X). A downstroke
