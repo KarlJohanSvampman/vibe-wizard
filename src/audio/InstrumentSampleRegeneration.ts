@@ -33,17 +33,6 @@ function resolveTargetRange(
     const boundaries = [36, ...roots.slice(0, -1).map((root, i) => Math.floor((root + roots[i + 1]!) / 2) + 1), 96];
     return { lowNote: boundaries[index]!, highNote: boundaries[index + 1]! - 1 };
   }
-  if (template.family === 'drum-pad') {
-    const pad = DEFAULT_DRUM_PADS.find(item => item.midiNote === target.rootNote);
-    const durationSeconds = 2;
-    const padDescription = pad
-      ? pad.promptHint
-      : 'isolated drum or percussion hit at MIDI note ' + target.rootNote;
-    const prompt = template.prompt + ', ' + padDescription + ', ' + velocityPosition +
-      '. Generate alternate one-shot take ' + take + ' with a naturally varied transient and timbre while keeping the same drum role and kit identity. ' +
-      'Single isolated hit only, no beat, no loop, no other instruments, clean studio recording, approximately 2 seconds.';
-    return { prompt, durationSeconds, label: (pad?.label ?? 'MIDI ' + target.rootNote) + ' one-shot' };
-  }
   if (template.family === 'fretted') {
     const index = FRETTED_OPEN_STRING_NOTES.indexOf(target.rootNote as typeof FRETTED_OPEN_STRING_NOTES[number]);
     if (index < 0) throw new Error('This legacy fretted target has no recoverable note range: ' + target.id);
@@ -70,6 +59,17 @@ function buildSamplePrompt(template: InstrumentTemplate, target: InstrumentSampl
       '. ' + template.prompt + '. ' + (attack ? 'Alternate attack take ' + take + ' with a naturally varied strike and transient; keep pitch and instrument identity unchanged. Short natural attack, no long sustain or reverb.' :
       'Clean studio recording, no reverb tail, stable sustain.') + ' Single note only, no melody, rhythm or accompaniment, consistent tuning.';
     return { prompt, durationSeconds, label: note + ' ' + target.articulation };
+  }
+  if (template.family === 'drum-pad') {
+    const pad = DEFAULT_DRUM_PADS.find(item => item.midiNote === target.rootNote);
+    const durationSeconds = 2;
+    const padDescription = pad
+      ? pad.promptHint
+      : 'isolated drum or percussion hit at MIDI note ' + target.rootNote;
+    const prompt = template.prompt + ', ' + padDescription + ', ' + velocityPosition +
+      '. Generate alternate one-shot take ' + take + ' with a naturally varied transient and timbre while keeping the same drum role and kit identity. ' +
+      'Single isolated hit only, no beat, no loop, no other instruments, clean studio recording, approximately 2 seconds.';
+    return { prompt, durationSeconds, label: (pad?.label ?? 'MIDI ' + target.rootNote) + ' one-shot' };
   }
   if (template.family === 'fretted') {
     const index = FRETTED_OPEN_STRING_NOTES.indexOf(target.rootNote as typeof FRETTED_OPEN_STRING_NOTES[number]);
