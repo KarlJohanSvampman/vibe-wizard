@@ -9,6 +9,7 @@ import { AudioEffectChain } from '../rack/AudioEffectChain.js';
 import { SharedSendReturn } from '../rack/SharedSendReturn.js';
 import { createAudioAssetStore } from '../audio/AudioAssetStore.js';
 import { createInstrumentLibrary } from '../audio/InstrumentLibrary.js';
+import { exportInstrumentArchive, importInstrumentArchive } from '../audio/InstrumentLibraryArchive.js';
 import { calculateInstrumentSampleCoverage, findMissingInstrumentAssets } from '../audio/InstrumentTemplate.js';
 import { regenerateInstrumentSample } from '../audio/InstrumentSampleRegeneration.js';
 import { generateDrumKit } from '../audio/DrumKitGeneration.js';
@@ -911,6 +912,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         <select class="instrument-library-sort" aria-label="Sort saved instruments">
           <option value="name">Name · A–Z</option><option value="newest">Recently added</option><option value="updated">Recently updated</option><option value="family">Instrument family</option>
         </select>
+        <button class="transport-button instrument-library-import" type="button">Import instrument</button>
         <button class="transport-button instrument-library-manage-collections" type="button">Manage collections</button>
         <button class="transport-button instrument-library-stop" type="button" disabled>■ Stop audition</button>
         <button class="transport-button instrument-library-refresh" type="button">Refresh</button>
@@ -925,6 +927,51 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const librarySort = libraryManager.querySelector<HTMLSelectElement>('.instrument-library-sort')!;
     const libraryList = libraryManager.querySelector<HTMLDivElement>('.instrument-library-list')!;
     const libraryStatus = libraryManager.querySelector<HTMLParagraphElement>('.instrument-library-status')!;
+    const importArchiveButton = libraryManager.querySelector<HTMLButtonElement>('.instrument-library-import')!;
+    const importArchiveInput = document.createElement('input');
+    importArchiveInput.type = 'file';
+    importArchiveInput.accept = '.json,application/json';
+    importArchiveInput.hidden = true;
+    importArchiveInput.setAttribute('aria-label', 'Choose a Vibe-Wizard instrument archive');
+    libraryManager.append(importArchiveInput);
+    importArchiveButton.addEventListener('click', () => importArchiveInput.click());
+    importArchiveInput.addEventListener('change', () => { void (async () => {
+      const file = importArchiveInput.files?.[0];
+      if (!file) return;
+      importArchiveButton.disabled = true;
+      libraryStatus.textContent = 'Validating and importing ' + file.name + '…';
+      try {
+        if (file.size > 225 * 1024 * 1024) throw new Error('Instrument archive exceeds the supported import size.');
+        const imported = await importInstrumentArchive(await file.text(), sampleAssets, instrumentLibrary);
+        await refreshInstrumentLibrary();
+        libraryStatus.textContent = 'Imported ' + imported.saved.instrument.name + ' · ' + imported.importedAssetCount + ' audio sample(s). Existing instruments were left unchanged.';
+      } catch (error) {
+        libraryStatus.textContent = error instanceof Error ? error.message : 'Could not import instrument archive.';
+      } finally {
+        importArchiveInput.value = '';
+        importArchiveButton.disabled = false;
+      }
+    })(); });
+    const exportSavedInstrument = async (entry: Awaited<ReturnType<typeof instrumentLibrary.list>>[number]): Promise<void> => {
+      try {
+        libraryStatus.textContent = 'Preparing archive · ' + entry.instrument.name + '…';
+        const saved = await instrumentLibrary.load(entry.instrument.id);
+        if (!saved) throw new Error('Saved instrument was not found.');
+        const archive = await exportInstrumentArchive(saved, sampleAssets);
+        const url = URL.createObjectURL(new Blob([archive], { type: 'application/json' }));
+        const link = document.createElement('a');
+        const safeName = saved.instrument.name.trim().replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '') || 'instrument';
+        link.href = url;
+        link.download = safeName + '.vibe-instrument.json';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        libraryStatus.textContent = 'Exported ' + saved.instrument.name + ' with its referenced audio samples.';
+      } catch (error) {
+        libraryStatus.textContent = error instanceof Error ? error.message : 'Could not export instrument archive.';
+      }
+    };
     let libraryEntries: Awaited<ReturnType<typeof instrumentLibrary.list>> = [];
     let libraryPreview: AudioBufferSourceNode | undefined;
     let libraryPreviewRequest = 0;
@@ -1250,7 +1297,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               await refreshInstrumentLibrary();
             } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not duplicate instrument.'; }
           })(); });
-          actions.append(assign, preview, editTags, editCollections, editEnvelope, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
+          const exportArchive = document.createElement('button'); exportArchive.type = 'button'; exportArchive.className = 'transport-button'; exportArchive.textContent = '↓ Export';
+          exportArchive.title = 'Download this instrument with all of its referenced audio samples.';
+          exportArchive.addEventListener('click', () => { void exportSavedInstrument(entry); });
+          actions.append(assign, preview, exportArchive, editTags, editCollections, editEnvelope, duplicate, rename, remove); card.append(info, actions); libraryList.append(card);
         }
         libraryStatus.textContent = filtered.length + ' saved instrument' + (filtered.length === 1 ? '' : 's') + (query ? ' matching your search.' : '.');
       } catch (error) { libraryStatus.textContent = error instanceof Error ? error.message : 'Could not load instrument library.'; }
