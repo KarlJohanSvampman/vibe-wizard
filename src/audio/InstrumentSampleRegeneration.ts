@@ -49,7 +49,7 @@ function buildSamplePrompt(template: InstrumentTemplate, target: InstrumentSampl
   const velocityPosition = target.lowVelocity <= 42 ? 'very soft, gentle performance' :
     target.lowVelocity <= 63 ? 'soft, gentle performance' :
     target.lowVelocity <= 84 ? 'medium-strength performance' : 'strong, forceful performance';
-  const take = Number(target.id.match(/(?:take-|attack-)(\\d+)$|-(\\d+)$/)?.slice(1).find(Boolean) ?? 1);
+  const take = Number(target.id.match(/(?:take-|attack-)(\d+)$|-(\d+)$/)?.slice(1).find(Boolean) ?? 1);
   if (template.family === 'keyboard') {
     const note = midiNoteName(target.rootNote);
     const attack = target.articulation === 'attack';
