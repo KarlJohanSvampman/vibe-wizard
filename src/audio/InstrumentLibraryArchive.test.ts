@@ -38,8 +38,14 @@ describe('InstrumentLibraryArchive', () => {
 
   it('refuses to export an instrument with a missing sample', async () => {
     const assets = new MemoryAudioAssetStore();
-    const library = new MemoryInstrumentLibrary(assets);
-    const saved = await library.save(fixture());
+    const saved = {
+      librarySchemaVersion: 1 as const,
+      instrument: fixture(),
+      savedAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      tags: [],
+      collections: [],
+    };
     await expect(exportInstrumentArchive(saved, assets)).rejects.toThrow('missing audio asset');
   });
 
