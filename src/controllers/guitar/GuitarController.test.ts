@@ -114,3 +114,15 @@ describe('GuitarController articulation release', () => {
     expect(emit.mock.calls[3]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 2.075, releaseSeconds: 0.035 });
   });
 });
+
+
+describe('GuitarController fretboard interaction', () => {
+  it('plays the selected physical string and fret and remembers the fret position', () => {
+    const emit = vi.fn();
+    const guitar = new GuitarController({ sourceId: 'guitar', emit, now: () => 3 });
+    expect(guitar.pluckFret(2, 5, 0.78, 3)).toBe(55);
+    expect(guitar.getFret(2)).toBe(5);
+    expect(emit.mock.calls[0]?.[0]).toMatchObject({ kind: 'note-on', pitch: 55, velocity: 0.78, timestamp: 3 });
+    expect(emit.mock.calls[1]?.[0]).toMatchObject({ kind: 'note-off', timestamp: 3.34 });
+  });
+});
