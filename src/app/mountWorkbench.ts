@@ -3034,8 +3034,16 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       const label = document.createElement('span'); label.className = 'guitar-neck-string-label'; label.textContent = stringNames[stringIndex]!;
       const rail = document.createElement('div'); rail.className = 'guitar-neck-frets';
       for (let fret = 0; fret <= 12; fret++) {
-        const cell = document.createElement('span'); cell.className = 'guitar-neck-fret';
+        const cell = document.createElement('button'); cell.type = 'button'; cell.className = 'guitar-neck-fret';
+        cell.setAttribute('aria-label', 'Play ' + stringNames[stringIndex] + ' string at fret ' + fret + ' · MIDI ' + guitar.noteAt(stringIndex, fret));
+        cell.setAttribute('aria-pressed', String(guitar.getFret(stringIndex) === fret));
+        if (guitar.getFret(stringIndex) === fret) cell.classList.add('is-selected');
         if (fret === 0 || fret === 3 || fret === 5 || fret === 7 || fret === 9 || fret === 12) cell.dataset.marker = String(fret);
+        cell.addEventListener('click', () => {
+          const playedPitch = guitar.pluckFret(stringIndex, fret, 0.78);
+          refreshGuitar();
+          guitarStatus.textContent = 'Played ' + stringNames[stringIndex] + ' string · fret ' + fret + ' · MIDI ' + playedPitch;
+        });
         rail.append(cell);
       }
       if (pitch === null) {
