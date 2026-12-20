@@ -66,6 +66,37 @@ describe('targeted instrument sample regeneration', () => {
     expect(result.saved.instrument.zones.find(zone => zone.id === missing.id)).toMatchObject({ rootNote: 66, lowNote: 64, highNote: 69, assetId: result.asset.id });
   });
 
+
+  it('repairs one missing drum-pad sample and preserves the other velocity and round-robin zones', async () => {
+    const assets = new MemoryAudioAssetStore();
+    await assets.save({ id: 'kick-soft', name: 'Kick soft', mimeType: 'audio/wav', data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString() });
+    await assets.save({ id: 'snare-hard', name: 'Snare hard', mimeType: 'audio/wav', data: new ArrayBuffer(8), updatedAt: new Date(0).toISOString() });
+    const library = new MemoryInstrumentLibrary(assets);
+    const instrument: InstrumentPackage = {
+      schemaVersion: 1, id: 'drum-kit-repair', name: 'Vintage Kit', prompt: 'Warm vintage soul drum kit',
+      family: 'drum-pad', controller: 'drum-pads', noteMin: 36, noteMax: 38,
+      velocityLayers: 2, createdAt: new Date(0).toISOString(),
+      zones: [
+        { id: 'pad-kick-v1-42-1', assetId: 'kick-soft', rootNote: 36, lowNote: 36, highNote: 36, lowVelocity: 1, highVelocity: 42, articulation: 'one-shot', roundRobinGroup: 'drum-kick-v0' },
+        { id: 'pad-kick-v1-42-2', assetId: 'missing-kick-take', rootNote: 36, lowNote: 36, highNote: 36, lowVelocity: 1, highVelocity: 42, articulation: 'one-shot', roundRobinGroup: 'drum-kick-v0' },
+        { id: 'pad-snare-v85-127-1', assetId: 'snare-hard', rootNote: 38, lowNote: 38, highNote: 38, lowVelocity: 85, highVelocity: 127, articulation: 'one-shot', roundRobinGroup: 'drum-snare-v2' },
+      ],
+    };
+    await library.save(instrument);
+    const provider = fakeProvider();
+    const result = await regenerateInstrumentSample(provider, assets, library, instrument.id, 'pad-kick-v1-42-2');
+    expect(provider.generateSample).toHaveBeenCalledTimes(1);
+    const request = (provider.generateSample as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+    expect(request?.prompt).toContain('Punchy low kick drum');
+    expect(request?.prompt).toContain('alternate one-shot take 2');
+    expect(result.saved.instrument.zones).toHaveLength(3);
+    expect(result.saved.instrument.zones.find(zone => zone.id === 'pad-kick-v1-42-2')).toMatchObject({
+      assetId: result.asset.id, rootNote: 36, lowVelocity: 1, highVelocity: 42, roundRobinGroup: 'drum-kick-v0',
+    });
+    expect(result.saved.instrument.zones.find(zone => zone.id === 'pad-kick-v1-42-1')?.assetId).toBe('kick-soft');
+    expect(result.saved.instrument.zones.find(zone => zone.id === 'pad-snare-v85-127-1')?.assetId).toBe('snare-hard');
+  });
+
   it('leaves the saved instrument and assets untouched when generation fails', async () => {
     const { assets, library } = await setup();
     await expect(regenerateInstrumentSample(fakeProvider(true), assets, library, 'keys-regenerate', 'key-60-v1-sustain')).rejects.toThrow('provider failed');
