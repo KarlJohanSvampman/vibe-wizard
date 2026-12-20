@@ -4,7 +4,8 @@ import type { InstrumentPackage, InstrumentSampleZone } from './InstrumentPackag
 import { validateInstrumentPackage } from './InstrumentPackage.js';
 import type { InstrumentLibraryStore, SavedInstrument } from './InstrumentLibrary.js';
 import type { InstrumentSampleTarget, InstrumentTemplate } from './InstrumentTemplate.js';
-import { FRETTED_OPEN_STRING_NOTES, FRETTED_STRING_NAMES, } from './FrettedInstrumentGeneration.js';
+import { FRETTED_OPEN_STRING_NOTES, FRETTED_STRING_NAMES } from './FrettedInstrumentGeneration.js';
+import { DEFAULT_DRUM_PADS } from './DrumKitPreset.js';
 import { KEYBOARD_SAMPLE_ROOT_NOTES, midiNoteName } from './KeyboardInstrumentGeneration.js';
 
 export interface RegenerateInstrumentSampleOptions {
@@ -31,6 +32,17 @@ function resolveTargetRange(
     const roots = KEYBOARD_SAMPLE_ROOT_NOTES;
     const boundaries = [36, ...roots.slice(0, -1).map((root, i) => Math.floor((root + roots[i + 1]!) / 2) + 1), 96];
     return { lowNote: boundaries[index]!, highNote: boundaries[index + 1]! - 1 };
+  }
+  if (template.family === 'drum-pad') {
+    const pad = DEFAULT_DRUM_PADS.find(item => item.midiNote === target.rootNote);
+    const durationSeconds = 2;
+    const padDescription = pad
+      ? pad.promptHint
+      : 'isolated drum or percussion hit at MIDI note ' + target.rootNote;
+    const prompt = template.prompt + ', ' + padDescription + ', ' + velocityPosition +
+      '. Generate alternate one-shot take ' + take + ' with a naturally varied transient and timbre while keeping the same drum role and kit identity. ' +
+      'Single isolated hit only, no beat, no loop, no other instruments, clean studio recording, approximately 2 seconds.';
+    return { prompt, durationSeconds, label: (pad?.label ?? 'MIDI ' + target.rootNote) + ' one-shot' };
   }
   if (template.family === 'fretted') {
     const index = FRETTED_OPEN_STRING_NOTES.indexOf(target.rootNote as typeof FRETTED_OPEN_STRING_NOTES[number]);
