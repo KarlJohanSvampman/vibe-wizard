@@ -14,6 +14,16 @@ export function guitarFretCenter(fret: number): number {
   return 0.79 - 0.72 * (1 - Math.pow(2, -fret / 12)) / (1 - Math.pow(2, -GUITAR_FRET_COUNT / 12));
 }
 
+/** Place each inlay between fret wires rather than on top of a wire. */
+export function guitarFretMarkerCenter(fret: number): number {
+  if (!(GUITAR_FRET_MARKERS as readonly number[]).includes(fret)) {
+    throw new Error('Fret has no position marker.');
+  }
+  const lowerFret = fret === GUITAR_FRET_COUNT ? fret - 1 : fret;
+  const upperFret = fret === GUITAR_FRET_COUNT ? fret : fret + 1;
+  return (guitarFretCenter(lowerFret) + guitarFretCenter(upperFret)) / 2;
+}
+
 export function resolveGuitarString(x: number, currentString?: number): number | undefined {
   const nearest = Math.max(0, Math.min(5, Math.round(x / GUITAR_STRING_SPACING + 2.5)));
   const nearestX = (nearest - 2.5) * GUITAR_STRING_SPACING;
