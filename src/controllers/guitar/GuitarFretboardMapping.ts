@@ -5,6 +5,8 @@ export const GUITAR_FRET_COUNT = 12;
 export const GUITAR_FRET_MARKERS = [3, 5, 7, 9, 12] as const;
 export const GUITAR_FRET_HYSTERESIS = 0.014;
 export const GUITAR_STRING_HYSTERESIS = 0.003;
+/** Extra depth tolerance while a fretting position is already active. */
+export const GUITAR_DEPTH_HYSTERESIS = 0.012;
 
 export function guitarFretCenter(fret: number): number {
   if (!Number.isInteger(fret) || fret < 0 || fret > GUITAR_FRET_COUNT) {
@@ -62,7 +64,14 @@ export function mapGuitarFretboardPosition(
   currentString?: number,
   currentFret?: number,
 ): { stringIndex: number; fret: number } | undefined {
-  if (Math.abs(x) >= 0.066 || y < 0.055 || y > 0.82 || z < 0.015 || z > 0.16) return undefined;
+  if (Math.abs(x) >= 0.066 || y < 0.055 || y > 0.82) return undefined;
+
+  const hasActivePosition =
+    currentString !== undefined && currentString >= 0 && currentString <= 5 &&
+    currentFret !== undefined && currentFret >= 0 && currentFret <= GUITAR_FRET_COUNT;
+  const depthMargin = hasActivePosition ? GUITAR_DEPTH_HYSTERESIS : 0;
+  if (z < 0.015 - depthMargin || z > 0.16 + depthMargin) return undefined;
+
   const stringIndex = resolveGuitarString(x, currentString);
   if (stringIndex === undefined) return undefined;
   const fret = resolveGuitarFret(y, currentString === stringIndex ? currentFret : undefined);
