@@ -68,3 +68,46 @@ export function detectGuitarSpatialGesture(
 
   return undefined;
 }
+
+
+/**
+ * Accumulates tracked movement from a short-lived gesture origin. Comparing
+ * only adjacent XR frames misses deliberate strums because per-frame motion
+ * is often smaller than the gesture threshold.
+ */
+export class GuitarSpatialGestureTracker {
+  private origin?: GuitarGesturePoint;
+  private originTime = 0;
+
+  update(current: GuitarGesturePoint, timeSeconds: number): GuitarSpatialGesture | undefined {
+    if (
+      !Number.isFinite(current.x) || !Number.isFinite(current.y) ||
+      !Number.isFinite(current.z) || !Number.isFinite(timeSeconds)
+    ) {
+      this.reset();
+      return undefined;
+    }
+
+    if (!this.origin) {
+      this.origin = { x: current.x, y: current.y, z: current.z };
+      this.originTime = timeSeconds;
+      return undefined;
+    }
+
+    const elapsed = timeSeconds - this.originTime;
+    if (elapsed <= 0 || elapsed > GUITAR_GESTURE_MAX_ELAPSED) {
+      this.origin = { x: current.x, y: current.y, z: current.z };
+      this.originTime = timeSeconds;
+      return undefined;
+    }
+
+    const gesture = detectGuitarSpatialGesture(this.origin, current, elapsed);
+    if (gesture) this.reset();
+    return gesture;
+  }
+
+  reset(): void {
+    this.origin = undefined;
+    this.originTime = 0;
+  }
+}
