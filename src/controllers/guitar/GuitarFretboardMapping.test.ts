@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GUITAR_FRET_MARKERS, guitarFretCenter, guitarFretMarkerCenter, mapGuitarFretboardPosition, resolveGuitarFret, resolveGuitarString,
+  GUITAR_DEPTH_HYSTERESIS, GUITAR_FRET_MARKERS, guitarFretCenter, guitarFretMarkerCenter, mapGuitarFretboardPosition, resolveGuitarFret, resolveGuitarString,
 } from './GuitarFretboardMapping.js';
 
 describe('VR guitar fretboard mapping', () => {
@@ -51,5 +51,17 @@ describe('VR guitar fretboard mapping', () => {
   it('resets fret hysteresis when changing strings', () => {
     const mapped = mapGuitarFretboardPosition(0.027, guitarFretCenter(1), 0.08, 1, 7);
     expect(mapped).toEqual({ stringIndex: 4, fret: 1 });
+  });
+
+  it('allows small depth drift while fretting but keeps initial entry bounds strict', () => {
+    const x = -0.027;
+    const y = guitarFretCenter(4);
+    const margin = GUITAR_DEPTH_HYSTERESIS;
+    expect(mapGuitarFretboardPosition(x, y, 0.015 - margin / 2, 1, 4)).toEqual({ stringIndex: 1, fret: 4 });
+    expect(mapGuitarFretboardPosition(x, y, 0.16 + margin / 2, 1, 4)).toEqual({ stringIndex: 1, fret: 4 });
+    expect(mapGuitarFretboardPosition(x, y, 0.015 - margin / 2)).toBeUndefined();
+    expect(mapGuitarFretboardPosition(x, y, 0.16 + margin / 2)).toBeUndefined();
+    expect(mapGuitarFretboardPosition(x, y, 0.015 - margin - 0.001, 1, 4)).toBeUndefined();
+    expect(mapGuitarFretboardPosition(x, y, 0.16 + margin + 0.001, 1, 4)).toBeUndefined();
   });
 });
