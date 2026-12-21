@@ -1,6 +1,8 @@
 /** Pure fretboard coordinate mapping shared by VR interaction and tests. */
 export const GUITAR_STRING_SPACING = 0.018;
 export const GUITAR_FRET_COUNT = 12;
+/** Traditional position inlays, with a doubled marker at the octave. */
+export const GUITAR_FRET_MARKERS = [3, 5, 7, 9, 12] as const;
 export const GUITAR_FRET_HYSTERESIS = 0.014;
 export const GUITAR_STRING_HYSTERESIS = 0.003;
 
