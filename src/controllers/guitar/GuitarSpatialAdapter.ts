@@ -4,7 +4,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Sprite, SpriteMaterial, CanvasTexture, Vector3,
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
-import { mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
+import { GUITAR_FRET_COUNT, guitarFretCenter, mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
 import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
 
 /** Procedural six-string guitar prop and Quest hand-tracking interaction surface. */
@@ -87,8 +87,8 @@ export class GuitarSpatialAdapter {
       this.ownedMaterials.push(material); this.stringMaterials.push(material);
     }
     // Fret wires.
-    for (let fret = 1; fret <= 8; fret++) {
-      const y = 0.79 - 0.72 * (1 - Math.pow(2, -fret / 12)) / (1 - Math.pow(2, -8 / 12));
+    for (let fret = 1; fret <= GUITAR_FRET_COUNT; fret++) {
+      const y = guitarFretCenter(fret);
       addBox(0.108, 0.006, 0.008, 0, y, 0.048, trim);
     }
     // Chord selectors sit above the neck; the open chord is the leftmost pad.

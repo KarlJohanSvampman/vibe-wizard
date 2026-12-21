@@ -1,6 +1,6 @@
 /** Pure fretboard coordinate mapping shared by VR interaction and tests. */
 export const GUITAR_STRING_SPACING = 0.018;
-export const GUITAR_FRET_COUNT = 8;
+export const GUITAR_FRET_COUNT = 12;
 export const GUITAR_FRET_HYSTERESIS = 0.014;
 export const GUITAR_STRING_HYSTERESIS = 0.003;
 

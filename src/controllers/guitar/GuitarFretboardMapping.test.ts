@@ -4,10 +4,15 @@ import {
 } from './GuitarFretboardMapping.js';
 
 describe('VR guitar fretboard mapping', () => {
-  it('maps all eight fret centers to their intended frets', () => {
-    for (let fret = 0; fret <= 8; fret += 1) {
+  it('maps all twelve fret centers to their intended frets', () => {
+    for (let fret = 0; fret <= 12; fret += 1) {
       expect(resolveGuitarFret(guitarFretCenter(fret))).toBe(fret);
     }
+  });
+
+  it('maps the octave fret to the end of the playable neck', () => {
+    expect(guitarFretCenter(12)).toBeCloseTo(0.07, 8);
+    expect(resolveGuitarFret(guitarFretCenter(12))).toBe(12);
   });
 
   it('keeps the active fret stable around a fret boundary', () => {
