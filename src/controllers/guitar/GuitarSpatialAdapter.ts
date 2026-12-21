@@ -192,14 +192,6 @@ export class GuitarSpatialAdapter {
     this.root.rotation.set(0, Math.atan2(-this.forward.x, -this.forward.z), 0);
     this.root.updateMatrixWorld(true);
 
-    for (let index = 0; index < 6; index += 1) {
-      this.stringMaterials[index]!.color.setHex(this.activeFrettedString === index || time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
-    }
-    for (let index = 0; index < this.fretWireMaterials.length; index += 1) {
-      this.fretWireMaterials[index]!.color.setHex(this.activeFret === index + 1 ? 0xffc15a : 0xd7b77b);
-      this.fretWireMaterials[index]!.emissive.setHex(this.activeFret === index + 1 ? 0x6b2d00 : 0x000000);
-    }
-
     const leftSource = this.world.input.xr.getPrimaryInputSource('left');
     const rightSource = this.world.input.xr.getPrimaryInputSource('right');
     const left = leftSource?.hand?.get('index-finger-tip');
@@ -233,6 +225,16 @@ export class GuitarSpatialAdapter {
       }
     }
     if (!leftPoseFound) { this.lastChordIndex = -1; this.releaseLegatoGesture(time); }
+
+    // Apply feedback after processing this frame's hand pose so visual state
+    // reflects the current fret and string without an extra XR-frame delay.
+    for (let index = 0; index < 6; index += 1) {
+      this.stringMaterials[index]!.color.setHex(this.activeFrettedString === index || time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
+    }
+    for (let index = 0; index < this.fretWireMaterials.length; index += 1) {
+      this.fretWireMaterials[index]!.color.setHex(this.activeFret === index + 1 ? 0xffc15a : 0xd7b77b);
+      this.fretWireMaterials[index]!.emissive.setHex(this.activeFret === index + 1 ? 0x6b2d00 : 0x000000);
+    }
     this.pads.forEach((pad, index) => {
       (pad.material as MeshBasicMaterial).color.setHex(index === this.guitar.selectedButton ? 0xffb347 : 0x66558a);
       pad.scale.set(1, index === this.guitar.selectedButton ? 1.22 : 1, 1);
