@@ -28,13 +28,16 @@ export class StrikeVelocityTracker {
     }
 
     const elapsed = timeSeconds - this.previousTime;
+    // Ignore duplicate/out-of-order samples without moving the baseline.
+    // Otherwise an older sample can corrupt the next valid velocity estimate.
+    if (elapsed <= 0) return this.currentVelocity();
+
     const previousY = this.previousY;
     this.previousY = y;
     this.previousTime = timeSeconds;
 
-    // Ignore duplicate/out-of-order samples and re-baseline after tracking
-    // stalls. A large delta is not a meaningful physical strike measurement.
-    if (elapsed <= 0) return this.currentVelocity();
+    // Re-baseline after tracking stalls. A large delta is not a meaningful
+    // physical strike measurement.
     if (elapsed > 0.12) {
       this.smoothedDownwardSpeed = 0;
       this.peakDownwardSpeed = 0;
