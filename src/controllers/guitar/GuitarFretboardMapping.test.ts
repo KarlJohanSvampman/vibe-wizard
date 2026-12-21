@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GUITAR_FRET_MARKERS, guitarFretCenter, mapGuitarFretboardPosition, resolveGuitarFret, resolveGuitarString,
+  GUITAR_FRET_MARKERS, guitarFretCenter, guitarFretMarkerCenter, mapGuitarFretboardPosition, resolveGuitarFret, resolveGuitarString,
 } from './GuitarFretboardMapping.js';
 
 describe('VR guitar fretboard mapping', () => {
@@ -18,8 +18,12 @@ describe('VR guitar fretboard mapping', () => {
   it('defines standard position markers and an octave double marker', () => {
     expect(GUITAR_FRET_MARKERS).toEqual([3, 5, 7, 9, 12]);
     for (const fret of GUITAR_FRET_MARKERS) {
-      expect(guitarFretCenter(fret)).toBeGreaterThan(0.055);
-      expect(guitarFretCenter(fret)).toBeLessThan(0.82);
+      const lower = fret === 12 ? guitarFretCenter(11) : guitarFretCenter(fret);
+      const upper = fret === 12 ? guitarFretCenter(12) : guitarFretCenter(fret + 1);
+      const marker = guitarFretMarkerCenter(fret);
+      expect(marker).toBeCloseTo((lower + upper) / 2, 8);
+      expect(marker).toBeGreaterThan(Math.min(lower, upper));
+      expect(marker).toBeLessThan(Math.max(lower, upper));
     }
   });
 
