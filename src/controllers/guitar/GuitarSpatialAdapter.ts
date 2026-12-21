@@ -1,6 +1,6 @@
 import { VisibilityState, type World } from '@iwsdk/core';
 import {
-  BoxGeometry, BufferGeometry, ExtrudeGeometry, Group, Line, LineBasicMaterial,
+  BoxGeometry, BufferGeometry, ExtrudeGeometry, Group, Line, LineBasicMaterial, SphereGeometry,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Sprite, SpriteMaterial, CanvasTexture, Vector3,
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
@@ -17,6 +17,7 @@ export class GuitarSpatialAdapter {
   private readonly labelNames: string[] = [];
   private readonly stringMaterials: LineBasicMaterial[] = [];
   private readonly fretWireMaterials: MeshStandardMaterial[] = [];
+  private readonly frettingMarker: Mesh;
   private readonly activeStringUntil = new Array<number>(6).fill(0);
   private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial | SpriteMaterial> = [];
   private readonly ownedGeometries: Array<BoxGeometry | BufferGeometry | ExtrudeGeometry> = [];
@@ -96,6 +97,15 @@ export class GuitarSpatialAdapter {
       this.fretWireMaterials.push(fretMaterial);
       addBox(0.108, 0.006, 0.008, 0, y, 0.048, fretMaterial);
     }
+    // Subtle amber contact point for the currently resolved VR fret.
+    const markerGeometry = new SphereGeometry(0.007, 12, 8);
+    const markerMaterial = new MeshBasicMaterial({ color: 0xffc15a, transparent: true, opacity: 0.9, depthWrite: false });
+    this.ownedGeometries.push(markerGeometry);
+    this.ownedMaterials.push(markerMaterial);
+    this.frettingMarker = new Mesh(markerGeometry, markerMaterial);
+    this.frettingMarker.visible = false;
+    this.root.add(this.frettingMarker);
+
     const inlayMaterial = new MeshBasicMaterial({ color: 0xe8dfc9 });
     this.ownedMaterials.push(inlayMaterial);
     for (const fret of GUITAR_FRET_MARKERS) {
@@ -156,6 +166,8 @@ export class GuitarSpatialAdapter {
     const mapped = mapGuitarFretboardPosition(local.x, local.y, local.z, this.activeFrettedString, this.activeFret);
     if (!mapped) { this.releaseLegatoGesture(time); return; }
     const { stringIndex, fret } = mapped;
+    this.frettingMarker.position.set((stringIndex - 2.5) * 0.018, guitarFretCenter(fret), 0.085);
+    this.frettingMarker.visible = true;
     if (this.activeFrettedString !== stringIndex || this.activeFret === undefined) {
       this.releaseLegatoGesture(time);
       const pitch = this.guitar.holdFrettedNote(stringIndex, fret, 0.68, time);
@@ -178,6 +190,7 @@ export class GuitarSpatialAdapter {
   }
 
   private releaseLegatoGesture(time = performance.now() / 1000): void {
+    this.frettingMarker.visible = false;
     if (this.activeFrettedString === undefined) return;
     this.guitar.releaseFrettedString(this.activeFrettedString, time);
     this.activeFrettedString = undefined;
