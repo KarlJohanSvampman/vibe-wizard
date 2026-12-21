@@ -3012,6 +3012,12 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
 
   const heldFretCells = new Map<number, HTMLButtonElement>();
   const heldFretPointers = new Map<number, number>();
+  const releaseAllHeldFretNotes = (): void => {
+    for (const [stringIndex] of heldFretPointers) guitar.releaseFrettedString(stringIndex);
+    for (const cell of heldFretCells.values()) cell.classList.remove('is-held');
+    heldFretCells.clear();
+    heldFretPointers.clear();
+  };
   const refreshGuitar = (): void => {
     guitarChordPanel.replaceChildren();
     guitar.chords.forEach((chord, index) => {
@@ -5083,7 +5089,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
   playButton.addEventListener('pointerup', stopDesktopTone);
   playButton.addEventListener('pointercancel', stopDesktopTone);
   playButton.addEventListener('lostpointercapture', stopDesktopTone);
-  window.addEventListener('blur', stopDesktopTone);
+  window.addEventListener('blur', () => { stopDesktopTone(); releaseAllHeldFretNotes(); });
   const resizeHandler = (): void => {
     drawTimeline(selectedClip);
     drawArrangement();
@@ -5093,6 +5099,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
 
   root.addEventListener('vibe-wizard-dispose', () => {
     stopDesktopTone();
+    releaseAllHeldFretNotes();
     if (recorder.isRecording) stopRecording();
     arrangementTransport.dispose();
     if (arrangementAnimationFrame !== undefined) {
