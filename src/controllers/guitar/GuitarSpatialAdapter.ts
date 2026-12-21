@@ -193,7 +193,7 @@ export class GuitarSpatialAdapter {
     this.root.updateMatrixWorld(true);
 
     for (let index = 0; index < 6; index += 1) {
-      this.stringMaterials[index]!.color.setHex(time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
+      this.stringMaterials[index]!.color.setHex(this.activeFrettedString === index || time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
     }
     for (let index = 0; index < this.fretWireMaterials.length; index += 1) {
       this.fretWireMaterials[index]!.color.setHex(this.activeFret === index + 1 ? 0xffc15a : 0xd7b77b);
