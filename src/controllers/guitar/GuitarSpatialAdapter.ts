@@ -4,7 +4,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Sprite, SpriteMaterial, CanvasTexture, Vector3,
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
-import { GUITAR_FRET_COUNT, guitarFretCenter, mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
+import { GUITAR_FRET_COUNT, GUITAR_FRET_MARKERS, guitarFretCenter, guitarFretMarkerCenter, mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
 import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
 
 /** Procedural six-string guitar prop and Quest hand-tracking interaction surface. */
@@ -72,11 +72,11 @@ export class GuitarSpatialAdapter {
       const geometry = new BoxGeometry(width, height, depth); const mesh = new Mesh(geometry, material);
       mesh.position.set(x, y, z); this.root.add(mesh); this.ownedGeometries.push(geometry); return mesh;
     };
-    addBox(0.105, 0.72, 0.045, 0, 0.47, 0.018, darkWood); // neck
-    addBox(0.145, 0.09, 0.055, 0, 0.86, 0.018, wood); // headstock
-    addBox(0.18, 0.025, 0.025, 0, -0.12, 0.055, trim); // bridge
-    addBox(0.13, 0.025, 0.025, 0, 0.79, 0.052, trim); // nut
-    addBox(0.2, 0.16, 0.012, 0, 0.02, 0.047, darkWood); // pickguard
+    addBox(0.105, 0.72, 0.045, 0, 0.47, 0.018, darkWood);
+    addBox(0.145, 0.09, 0.055, 0, 0.86, 0.018, wood);
+    addBox(0.18, 0.025, 0.025, 0, -0.12, 0.055, trim);
+    addBox(0.13, 0.025, 0.025, 0, 0.79, 0.052, trim);
+    addBox(0.2, 0.16, 0.012, 0, 0.02, 0.047, darkWood);
 
     // Six visible strings run continuously from the bridge across the fretboard.
     for (let string = 0; string < 6; string++) {
@@ -86,11 +86,26 @@ export class GuitarSpatialAdapter {
       const line = new Line(geometry, material); this.root.add(line); this.ownedGeometries.push(geometry);
       this.ownedMaterials.push(material); this.stringMaterials.push(material);
     }
-    // Fret wires.
+
+    // Fret wires and position inlays share the interaction mapping's coordinates.
     for (let fret = 1; fret <= GUITAR_FRET_COUNT; fret++) {
       const y = guitarFretCenter(fret);
       addBox(0.108, 0.006, 0.008, 0, y, 0.048, trim);
     }
+    const inlayMaterial = new MeshBasicMaterial({ color: 0xe8dfc9 });
+    this.ownedMaterials.push(inlayMaterial);
+    for (const fret of GUITAR_FRET_MARKERS) {
+      const y = guitarFretMarkerCenter(fret);
+      const positions = fret === 12 ? [-0.027, 0.027] : [0];
+      for (const x of positions) {
+        const geometry = new BoxGeometry(0.012, 0.012, 0.002);
+        const inlay = new Mesh(geometry, inlayMaterial);
+        inlay.position.set(x, y, 0.043);
+        this.root.add(inlay);
+        this.ownedGeometries.push(geometry);
+      }
+    }
+
     // Chord selectors sit above the neck; the open chord is the leftmost pad.
     for (let index = 0; index < 6; index++) {
       const material = new MeshBasicMaterial({ color: index === 0 ? 0xffb347 : 0x66558a });
@@ -100,7 +115,6 @@ export class GuitarSpatialAdapter {
       pad.position.set((index - 2.5) * 0.14, 1.02, 0.04);
       this.root.add(pad); this.pads.push(pad); this.ownedGeometries.push(geometry);
 
-      // Keep the six performance assignments readable while wearing a headset.
       const canvas = document.createElement('canvas');
       canvas.width = 256; canvas.height = 96;
       const context = canvas.getContext('2d');
@@ -126,9 +140,7 @@ export class GuitarSpatialAdapter {
       this.labelNames.push(this.guitar.chords[index]!.name);
       this.ownedMaterials.push(labelMaterial);
     }
-    // A subtle strum target sits over the sound hole.
-    const strumGuide = addBox(0.34, 0.018, 0.012, 0, 0.055, 0.09, trim);
-    strumGuide.name = 'guitar-strum-zone';
+    addBox(0.34, 0.018, 0.012, 0, 0.055, 0.09, trim).name = 'guitar-strum-zone';
   }
 
   /**
@@ -137,12 +149,9 @@ export class GuitarSpatialAdapter {
    * it (pull-off). Leaving the neck releases the sustained note.
    */
   private updateLegatoGesture(local: Vector3, time: number): void {
-    const mapped = mapGuitarFretboardPosition(
-      local.x, local.y, local.z, this.activeFrettedString, this.activeFret,
-    );
+    const mapped = mapGuitarFretboardPosition(local.x, local.y, local.z, this.activeFrettedString, this.activeFret);
     if (!mapped) { this.releaseLegatoGesture(time); return; }
     const { stringIndex, fret } = mapped;
-
     if (this.activeFrettedString !== stringIndex || this.activeFret === undefined) {
       this.releaseLegatoGesture(time);
       const pitch = this.guitar.holdFrettedNote(stringIndex, fret, 0.68, time);
@@ -179,8 +188,6 @@ export class GuitarSpatialAdapter {
     this.root.rotation.set(0, Math.atan2(-this.forward.x, -this.forward.z), 0);
     this.root.updateMatrixWorld(true);
 
-    // Keep visual feedback alive only briefly so a missed tracking frame cannot
-    // leave a string looking permanently active.
     for (let index = 0; index < 6; index += 1) {
       this.stringMaterials[index]!.color.setHex(time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
     }
@@ -191,8 +198,6 @@ export class GuitarSpatialAdapter {
     const right = rightSource?.hand?.get('index-finger-tip');
     const reference = this.world.xrReferenceSpace;
 
-    // Left index finger selects one of the six chord pads. Reset the debounce
-    // when it leaves the pad area, allowing the same chord to be selected again.
     let leftPoseFound = false;
     if (left && reference) {
       const pose = frame.getPose(left, reference);
@@ -241,8 +246,6 @@ export class GuitarSpatialAdapter {
       this.padLabels[index]!.position.y = pad.position.y + (index === this.guitar.selectedButton ? 0.008 : 0);
     });
 
-    // Right hand strums across the six-string axis (local X). A downstroke
-    // travels from the low-E side to the high-E side; an upstroke reverses it.
     if (!right || !reference) { this.previousRight = undefined; return; }
     const pose = frame.getPose(right, reference);
     if (!pose) { this.previousRight = undefined; return; }
@@ -257,13 +260,9 @@ export class GuitarSpatialAdapter {
       this.previousTime = time;
       return;
     }
-
-    const gesture = detectGuitarSpatialGesture(
-      this.previousRight, local, time - this.previousTime,
-    );
+    const gesture = detectGuitarSpatialGesture(this.previousRight, local, time - this.previousTime);
     if (gesture?.type === 'strum') {
       const played = this.guitar.strum(this.guitar.selectedChord, gesture.velocity, time, gesture.direction);
-      // Highlight only strings that actually sound; muted strings stay dim.
       const chord = this.guitar.selectedChord;
       for (let index = 0; index < 6; index += 1) {
         if (chord.stringNotes[index] !== null) this.activeStringUntil[index] = time + 0.16;
