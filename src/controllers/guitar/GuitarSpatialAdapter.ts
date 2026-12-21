@@ -4,7 +4,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Sprite, SpriteMaterial, CanvasTexture, Vector3,
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
-import { GUITAR_FRET_COUNT, GUITAR_FRET_MARKERS, guitarFretCenter, mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
+import { GUITAR_FRET_COUNT, GUITAR_FRET_MARKERS, guitarFretCenter, guitarFretMarkerCenter, mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
 import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
 
 /** Procedural six-string guitar prop and Quest hand-tracking interaction surface. */
@@ -95,7 +95,7 @@ export class GuitarSpatialAdapter {
     const inlayMaterial = new MeshBasicMaterial({ color: 0xe8dfc9 });
     this.ownedMaterials.push(inlayMaterial);
     for (const fret of GUITAR_FRET_MARKERS) {
-      const y = guitarFretCenter(fret);
+      const y = guitarFretMarkerCenter(fret);
       const positions = fret === 12 ? [-0.027, 0.027] : [0];
       for (const x of positions) {
         const geometry = new BoxGeometry(0.012, 0.012, 0.002);
