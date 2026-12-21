@@ -5,7 +5,7 @@ import {
 } from 'three';
 import type { GuitarController } from './GuitarController.js';
 import { GUITAR_FRET_COUNT, GUITAR_FRET_MARKERS, guitarFretCenter, guitarFretMarkerCenter, mapGuitarFretboardPosition } from './GuitarFretboardMapping.js';
-import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
+import { GuitarSpatialGestureTracker } from './GuitarSpatialGesture.js';
 
 /** Procedural six-string guitar prop and Quest hand-tracking interaction surface. */
 export class GuitarSpatialAdapter {
@@ -25,8 +25,7 @@ export class GuitarSpatialAdapter {
   private readonly forward = new Vector3();
   private readonly leftWorld = new Vector3();
   private readonly rightWorld = new Vector3();
-  private previousRight?: Vector3;
-  private previousTime = 0;
+  private readonly rightGestureTracker = new GuitarSpatialGestureTracker();
   private lastChordIndex = -1;
   private activeFrettedString?: number;
   private activeFret?: number;
@@ -273,21 +272,16 @@ export class GuitarSpatialAdapter {
       this.padLabels[index]!.position.y = pad.position.y + (index === this.guitar.selectedButton ? 0.008 : 0);
     });
 
-    if (!right || !reference) { this.previousRight = undefined; return; }
+    if (!right || !reference) { this.rightGestureTracker.reset(); return; }
     const pose = frame.getPose(right, reference);
-    if (!pose) { this.previousRight = undefined; return; }
+    if (!pose) { this.rightGestureTracker.reset(); return; }
     this.rightWorld.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
     this.world.player.updateMatrixWorld(true); this.world.player.localToWorld(this.rightWorld);
     const local = this.root.worldToLocal(this.rightWorld.clone());
     const inPlayArea = Math.abs(local.x) < 0.27 && local.y > -0.16 && local.y < 0.88 && local.z > -0.015 && local.z < 0.30;
-    if (!inPlayArea) { this.previousRight = undefined; return; }
+    if (!inPlayArea) { this.rightGestureTracker.reset(); return; }
 
-    if (!this.previousRight) {
-      this.previousRight = local.clone();
-      this.previousTime = time;
-      return;
-    }
-    const gesture = detectGuitarSpatialGesture(this.previousRight, local, time - this.previousTime);
+    const gesture = this.rightGestureTracker.update(local, time);
     if (gesture?.type === 'strum') {
       const played = this.guitar.strum(this.guitar.selectedChord, gesture.velocity, time, gesture.direction);
       const chord = this.guitar.selectedChord;
@@ -295,17 +289,12 @@ export class GuitarSpatialAdapter {
         if (chord.stringNotes[index] !== null) this.activeStringUntil[index] = time + 0.16;
       }
       this.onStrum?.((gesture.direction === 'down' ? 'Down' : 'Up') + ' strum · ' + chord.name + ' · ' + played.length + ' strings');
-      this.previousRight = undefined;
     } else if (gesture?.type === 'pluck') {
       const pitch = this.guitar.pluckString(gesture.stringIndex, gesture.velocity, time);
       if (pitch !== undefined) {
         this.activeStringUntil[gesture.stringIndex] = time + 0.16;
         this.onStrum?.('Plucked string ' + (gesture.stringIndex + 1) + ' · MIDI ' + pitch);
       }
-      this.previousRight = undefined;
-    } else {
-      this.previousRight.copy(local);
-      this.previousTime = time;
     }
   }
 }
