@@ -16,6 +16,7 @@ export class GuitarSpatialAdapter {
   private readonly labelTextures: CanvasTexture[] = [];
   private readonly labelNames: string[] = [];
   private readonly stringMaterials: LineBasicMaterial[] = [];
+  private readonly fretWireMaterials: MeshStandardMaterial[] = [];
   private readonly activeStringUntil = new Array<number>(6).fill(0);
   private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial | SpriteMaterial> = [];
   private readonly ownedGeometries: Array<BoxGeometry | BufferGeometry | ExtrudeGeometry> = [];
@@ -90,7 +91,10 @@ export class GuitarSpatialAdapter {
     // Fret wires and position inlays share the interaction mapping's coordinates.
     for (let fret = 1; fret <= GUITAR_FRET_COUNT; fret++) {
       const y = guitarFretCenter(fret);
-      addBox(0.108, 0.006, 0.008, 0, y, 0.048, trim);
+      const fretMaterial = new MeshStandardMaterial({ color: 0xd7b77b, roughness: 0.35, metalness: 0.25 });
+      this.ownedMaterials.push(fretMaterial);
+      this.fretWireMaterials.push(fretMaterial);
+      addBox(0.108, 0.006, 0.008, 0, y, 0.048, fretMaterial);
     }
     const inlayMaterial = new MeshBasicMaterial({ color: 0xe8dfc9 });
     this.ownedMaterials.push(inlayMaterial);
@@ -190,6 +194,10 @@ export class GuitarSpatialAdapter {
 
     for (let index = 0; index < 6; index += 1) {
       this.stringMaterials[index]!.color.setHex(time < this.activeStringUntil[index]! ? 0xffc15a : 0xe4e0d5);
+    }
+    for (let index = 0; index < this.fretWireMaterials.length; index += 1) {
+      this.fretWireMaterials[index]!.color.setHex(this.activeFret === index + 1 ? 0xffc15a : 0xd7b77b);
+      this.fretWireMaterials[index]!.emissive.setHex(this.activeFret === index + 1 ? 0x6b2d00 : 0x000000);
     }
 
     const leftSource = this.world.input.xr.getPrimaryInputSource('left');
