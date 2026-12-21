@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectGuitarSpatialGesture } from './GuitarSpatialGesture.js';
+import { detectGuitarSpatialGesture, GuitarSpatialGestureTracker } from './GuitarSpatialGesture.js';
 
 describe('VR guitar spatial gesture detection', () => {
   it('recognizes downstrokes and upstrokes with speed-sensitive velocity', () => {
@@ -52,5 +52,37 @@ describe('VR guitar spatial gesture detection', () => {
     );
     expect(slow?.type === 'strum' ? slow.velocity : 0).toBeGreaterThanOrEqual(0.08);
     expect(fast?.type === 'strum' ? fast.velocity : 0).toBe(1);
+  });
+});
+
+
+describe('VR guitar spatial gesture tracking across XR frames', () => {
+  it('accumulates small per-frame movements into one deliberate strum', () => {
+    const tracker = new GuitarSpatialGestureTracker();
+    expect(tracker.update({ x: -0.06, y: 0.2, z: 0.1 }, 1)).toBeUndefined();
+    expect(tracker.update({ x: -0.052, y: 0.2, z: 0.1 }, 1.02)).toBeUndefined();
+    expect(tracker.update({ x: -0.044, y: 0.201, z: 0.1 }, 1.04)).toBeUndefined();
+    expect(tracker.update({ x: -0.036, y: 0.201, z: 0.1 }, 1.06)).toBeUndefined();
+    expect(tracker.update({ x: -0.028, y: 0.202, z: 0.1 }, 1.08)).toMatchObject({
+      type: 'strum',
+      direction: 'down',
+    });
+  });
+
+  it('re-arms after a gesture and does not emit it repeatedly', () => {
+    const tracker = new GuitarSpatialGestureTracker();
+    tracker.update({ x: -0.06, y: 0.2, z: 0.1 }, 2);
+    const gesture = tracker.update({ x: -0.02, y: 0.2, z: 0.1 }, 2.04);
+    expect(gesture?.type).toBe('strum');
+    expect(tracker.update({ x: -0.015, y: 0.2, z: 0.1 }, 2.06)).toBeUndefined();
+  });
+
+  it('re-baselines after a stale interval and resets when tracking is lost', () => {
+    const tracker = new GuitarSpatialGestureTracker();
+    tracker.update({ x: 0, y: 0.2, z: 0.1 }, 3);
+    expect(tracker.update({ x: 0.06, y: 0.2, z: 0.1 }, 3.3)).toBeUndefined();
+    expect(tracker.update({ x: 0.09, y: 0.2, z: 0.1 }, 3.34)).toMatchObject({ type: 'strum' });
+    tracker.reset();
+    expect(tracker.update({ x: 0.1, y: 0.2, z: 0.1 }, 3.4)).toBeUndefined();
   });
 });
