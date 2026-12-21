@@ -17,7 +17,7 @@ export class GuitarSpatialAdapter {
   private readonly labelNames: string[] = [];
   private readonly stringMaterials: LineBasicMaterial[] = [];
   private readonly fretWireMaterials: MeshStandardMaterial[] = [];
-  private readonly frettingMarker: Mesh;
+  private frettingMarker!: Mesh;
   private readonly activeStringUntil = new Array<number>(6).fill(0);
   private readonly ownedMaterials: Array<MeshBasicMaterial | MeshStandardMaterial | LineBasicMaterial | SpriteMaterial> = [];
   private readonly ownedGeometries: Array<BoxGeometry | BufferGeometry | ExtrudeGeometry> = [];
@@ -170,6 +170,10 @@ export class GuitarSpatialAdapter {
     this.frettingMarker.visible = true;
     if (this.activeFrettedString !== stringIndex || this.activeFret === undefined) {
       this.releaseLegatoGesture(time);
+      // Re-show the marker after releasing the previous string, since release
+      // also hides it when the fretting hand changes strings.
+      this.frettingMarker.position.set((stringIndex - 2.5) * 0.018, guitarFretCenter(fret), 0.085);
+      this.frettingMarker.visible = true;
       const pitch = this.guitar.holdFrettedNote(stringIndex, fret, 0.68, time);
       this.activeFrettedString = stringIndex;
       this.activeFret = fret;
