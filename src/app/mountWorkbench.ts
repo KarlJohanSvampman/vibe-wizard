@@ -3011,6 +3011,13 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
   });
 
   const heldFretCells = new Map<number, HTMLButtonElement>();
+  const heldFretPointers = new Map<number, number>();
+  const releaseAllHeldFretNotes = (): void => {
+    for (const [stringIndex] of heldFretPointers) guitar.releaseFrettedString(stringIndex);
+    for (const cell of heldFretCells.values()) cell.classList.remove('is-held');
+    heldFretCells.clear();
+    heldFretPointers.clear();
+  };
   const refreshGuitar = (): void => {
     guitarChordPanel.replaceChildren();
     guitar.chords.forEach((chord, index) => {
@@ -3049,16 +3056,36 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           heldFretCells.get(stringIndex)?.classList.remove('is-held');
           const playedPitch = guitar.holdFrettedNote(stringIndex, fret, 0.78);
           heldFretCells.set(stringIndex, cell);
+          heldFretPointers.set(stringIndex, event.pointerId);
           cell.classList.add('is-held');
           cell.setPointerCapture(event.pointerId);
           guitarStatus.textContent = 'Sustaining ' + stringNames[stringIndex] + ' · fret ' + fret + ' · MIDI ' + playedPitch;
         });
-        const releaseHeldNote = (): void => {
-          if (heldFretCells.get(stringIndex) !== cell) { cell.classList.remove('is-held'); return; }
+        cell.addEventListener('pointermove', event => {
+          if (heldFretPointers.get(stringIndex) !== event.pointerId) return;
+          const hit = document.elementFromPoint(event.clientX, event.clientY);
+          const targetCell = hit?.closest<HTMLButtonElement>('.guitar-neck-fret');
+          if (!targetCell || !guitarNeck.contains(targetCell) || Number(targetCell.dataset.stringIndex) !== stringIndex) return;
+          const targetFret = Number(targetCell.dataset.fret);
+          const activeCell = heldFretCells.get(stringIndex);
+          const activeFret = Number(activeCell?.dataset.fret);
+          if (!Number.isInteger(targetFret) || targetFret === activeFret) return;
+          const playedPitch = targetFret > activeFret
+            ? guitar.hammerOn(stringIndex, targetFret, 0.62)
+            : guitar.pullOff(stringIndex, targetFret, 0.56);
+          if (playedPitch === undefined) return;
+          activeCell?.classList.remove('is-held');
+          targetCell.classList.add('is-held');
+          heldFretCells.set(stringIndex, targetCell);
+          guitarStatus.textContent = (targetFret > activeFret ? 'Hammer-on' : 'Pull-off') + ' · ' + stringNames[stringIndex] + ' · fret ' + targetFret + ' · MIDI ' + playedPitch;
+        });
+        const releaseHeldNote = (event: PointerEvent): void => {
+          if (heldFretPointers.get(stringIndex) !== event.pointerId) return;
           guitar.releaseFrettedString(stringIndex);
+          heldFretCells.get(stringIndex)?.classList.remove('is-held');
           heldFretCells.delete(stringIndex);
-          cell.classList.remove('is-held');
-          guitarStatus.textContent = 'Released ' + stringNames[stringIndex] + ' · fret ' + fret;
+          heldFretPointers.delete(stringIndex);
+          guitarStatus.textContent = 'Released ' + stringNames[stringIndex] + ' string';
         };
         cell.addEventListener('pointerup', releaseHeldNote);
         cell.addEventListener('pointercancel', releaseHeldNote);
@@ -5062,7 +5089,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
   playButton.addEventListener('pointerup', stopDesktopTone);
   playButton.addEventListener('pointercancel', stopDesktopTone);
   playButton.addEventListener('lostpointercapture', stopDesktopTone);
-  window.addEventListener('blur', stopDesktopTone);
+  window.addEventListener('blur', () => { stopDesktopTone(); releaseAllHeldFretNotes(); });
   const resizeHandler = (): void => {
     drawTimeline(selectedClip);
     drawArrangement();
@@ -5072,6 +5099,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
 
   root.addEventListener('vibe-wizard-dispose', () => {
     stopDesktopTone();
+    releaseAllHeldFretNotes();
     if (recorder.isRecording) stopRecording();
     arrangementTransport.dispose();
     if (arrangementAnimationFrame !== undefined) {
