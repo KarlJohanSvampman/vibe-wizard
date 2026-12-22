@@ -663,7 +663,16 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '        <label for="sampler-zone-high"><span>HIGH KEY · MIDI</span><input id="sampler-zone-high" type="number" min="0" max="127" step="1" value="127" /></label>',
     '        <label for="sampler-zone-low-velocity"><span>MIN VELOCITY · 1–127</span><input id="sampler-zone-low-velocity" type="number" min="1" max="127" step="1" value="1" /></label>',
     '        <label for="sampler-zone-high-velocity"><span>MAX VELOCITY · 1–127</span><input id="sampler-zone-high-velocity" type="number" min="1" max="127" step="1" value="127" /></label>',
-    '        <p id="sampler-zone-summary" class="sampler-hint">No mapped zones · legacy single-sample projects are supported.</p></div>',
+    '        <p id="sampler-zone-summary" class="sampler-hint">No mapped zones · legacy single-sample projects are supported.</p>',
+    '        <div class="sampler-zone-editor"><label for="sampler-zone-select"><span>EDIT MAPPED ZONE</span><select id="sampler-zone-select"><option value="">No zones</option></select></label>',
+    '          <label for="sampler-edit-root"><span>ROOT NOTE · MIDI</span><input id="sampler-edit-root" type="number" min="0" max="127" step="1" value="60" /></label>',
+    '          <label for="sampler-edit-low"><span>LOW KEY · MIDI</span><input id="sampler-edit-low" type="number" min="0" max="127" step="1" value="0" /></label>',
+    '          <label for="sampler-edit-high"><span>HIGH KEY · MIDI</span><input id="sampler-edit-high" type="number" min="0" max="127" step="1" value="127" /></label>',
+    '          <label for="sampler-edit-low-velocity"><span>MIN VELOCITY · 1–127</span><input id="sampler-edit-low-velocity" type="number" min="1" max="127" step="1" value="1" /></label>',
+    '          <label for="sampler-edit-high-velocity"><span>MAX VELOCITY · 1–127</span><input id="sampler-edit-high-velocity" type="number" min="1" max="127" step="1" value="127" /></label>',
+    '          <label for="sampler-edit-round-robin"><span>ROUND-ROBIN GROUP · OPTIONAL</span><input id="sampler-edit-round-robin" type="text" maxlength="64" placeholder="e.g. soft-attack" /></label>',
+    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
+    '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
     '        <label for="sampler-attack"><span>Attack · seconds</span><input id="sampler-attack" type="number" min="0.001" max="2" step="0.001" value="0.008" /></label>',
     '        <label for="sampler-decay"><span>Decay · seconds</span><input id="sampler-decay" type="number" min="0.001" max="5" step="0.01" value="0.12" /></label>',
@@ -1503,6 +1512,17 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerZoneLowVelocityInput = get<HTMLInputElement>('#sampler-zone-low-velocity');
   const samplerZoneHighVelocityInput = get<HTMLInputElement>('#sampler-zone-high-velocity');
   const samplerZoneSummary = get<HTMLElement>('#sampler-zone-summary');
+  const samplerZoneSelect = get<HTMLSelectElement>('#sampler-zone-select');
+  const samplerEditRoot = get<HTMLInputElement>('#sampler-edit-root');
+  const samplerEditLow = get<HTMLInputElement>('#sampler-edit-low');
+  const samplerEditHigh = get<HTMLInputElement>('#sampler-edit-high');
+  const samplerEditLowVelocity = get<HTMLInputElement>('#sampler-edit-low-velocity');
+  const samplerEditHighVelocity = get<HTMLInputElement>('#sampler-edit-high-velocity');
+  const samplerEditRoundRobin = get<HTMLInputElement>('#sampler-edit-round-robin');
+  const samplerZoneApply = get<HTMLButtonElement>('#sampler-zone-apply');
+  const samplerZoneDelete = get<HTMLButtonElement>('#sampler-zone-delete');
+  const samplerZoneEditStatus = get<HTMLElement>('#sampler-zone-edit-status');
+  let selectedSamplerZoneIndex = 0;
   const samplerAttackInput = get<HTMLInputElement>('#sampler-attack');
   const samplerDecayInput = get<HTMLInputElement>('#sampler-decay');
   const samplerSustainInput = get<HTMLInputElement>('#sampler-sustain');
@@ -2781,9 +2801,28 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     const samplerSettings = selectedTrack?.samplerSettings ?? DEFAULT_SAMPLER_SETTINGS;
     const samplerResources = selectedTrack ? resourceFor(selectedTrack.id) : undefined;
     const samplerLoaded = samplerResources?.instrument.hasSample === true;
-    samplerZoneSummary.textContent = selectedTrack?.samplerSampleZones?.length
-      ? selectedTrack.samplerSampleZones.length + ' mapped zone(s) · ' + selectedTrack.samplerSampleZones.map(zone => 'root ' + zone.rootNote + ' [' + (zone.lowNote ?? 0) + '–' + (zone.highNote ?? 127) + '] vel ' + zone.lowVelocity + '–' + zone.highVelocity).join(' · ')
+    const mappedZones = selectedTrack?.samplerSampleZones ?? [];
+    samplerZoneSummary.textContent = mappedZones.length
+      ? mappedZones.length + ' mapped zone(s) · ' + mappedZones.map(zone => 'root ' + zone.rootNote + ' [' + (zone.lowNote ?? 0) + '–' + (zone.highNote ?? 127) + '] vel ' + zone.lowVelocity + '–' + zone.highVelocity).join(' · ')
       : 'No mapped zones · legacy single-sample projects are supported.';
+    if (selectedSamplerZoneIndex >= mappedZones.length) selectedSamplerZoneIndex = Math.max(0, mappedZones.length - 1);
+    samplerZoneSelect.replaceChildren();
+    mappedZones.forEach((zone, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = 'Zone ' + (index + 1) + ' · root ' + zone.rootNote + ' · keys ' + (zone.lowNote ?? 0) + '–' + (zone.highNote ?? 127) + ' · vel ' + zone.lowVelocity + '–' + zone.highVelocity;
+      samplerZoneSelect.append(option);
+    });
+    samplerZoneSelect.disabled = mappedZones.length === 0 || recorder.isRecording;
+    samplerZoneSelect.value = mappedZones.length ? String(selectedSamplerZoneIndex) : '';
+    const selectedZone = mappedZones[selectedSamplerZoneIndex];
+    samplerEditRoot.value = String(selectedZone?.rootNote ?? 60);
+    samplerEditLow.value = String(selectedZone?.lowNote ?? 0);
+    samplerEditHigh.value = String(selectedZone?.highNote ?? 127);
+    samplerEditLowVelocity.value = String(selectedZone?.lowVelocity ?? 1);
+    samplerEditHighVelocity.value = String(selectedZone?.highVelocity ?? 127);
+    samplerEditRoundRobin.value = selectedZone?.roundRobinGroup ?? '';
+    for (const control of [samplerEditRoot, samplerEditLow, samplerEditHigh, samplerEditLowVelocity, samplerEditHighVelocity, samplerEditRoundRobin, samplerZoneApply, samplerZoneDelete]) control.disabled = !selectedZone || recorder.isRecording;
     samplerZoneRootInput.value = String(selectedTrack?.samplerSettings?.rootNote ?? DEFAULT_SAMPLER_SETTINGS.rootNote);
     samplerResources?.instrument.setSamplerSettings(samplerSettings);
     const sampleDuration = samplerResources?.instrument.sampleDuration ?? 0;
@@ -4059,6 +4098,77 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       sampleStatus.textContent = error instanceof Error ? error.message : 'Could not save sampler settings.';
     });
   };
+
+  samplerZoneSelect.addEventListener('change', () => {
+    selectedSamplerZoneIndex = Number(samplerZoneSelect.value) || 0;
+    updateProjectUi();
+  });
+  samplerZoneApply.addEventListener('click', () => {
+    const track = activeTrack();
+    const zones = track?.samplerSampleZones ?? [];
+    const current = zones[selectedSamplerZoneIndex];
+    if (!track || !current) return;
+    const rootNote = Number(samplerEditRoot.value), lowNote = Number(samplerEditLow.value), highNote = Number(samplerEditHigh.value);
+    const lowVelocity = Number(samplerEditLowVelocity.value), highVelocity = Number(samplerEditHighVelocity.value);
+    const roundRobinGroup = samplerEditRoundRobin.value.trim();
+    if (![rootNote, lowNote, highNote].every(Number.isInteger) || rootNote < 0 || rootNote > 127 || lowNote < 0 || highNote > 127 || lowNote > rootNote || rootNote > highNote || ![lowVelocity, highVelocity].every(Number.isInteger) || lowVelocity < 1 || highVelocity > 127 || lowVelocity > highVelocity) {
+      samplerZoneEditStatus.textContent = 'Use a root inside the key range and ordered MIDI/velocity values.';
+      return;
+    }
+    const nextZone = { ...current, rootNote, lowNote, highNote, lowVelocity, highVelocity, ...(roundRobinGroup ? { roundRobinGroup } : { roundRobinGroup: undefined }) };
+    const nextZones = zones.map((zone, index) => index === selectedSamplerZoneIndex ? nextZone : zone);
+    const beforeEdit = project;
+    project = updateProjectTrack(project, track.id, { samplerSampleZones: nextZones });
+    const resources = resourceFor(track.id);
+    void (async () => {
+      if (audioReady && resources) {
+        const mapped = await Promise.all(nextZones.map(async zone => {
+          const asset = await sampleAssets.load(zone.assetId);
+          if (!asset) throw new Error('Could not reload sampler zone asset: ' + zone.assetId);
+          return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: asset.data };
+        }));
+        await resources.instrument.loadSamplerSamples(mapped);
+      }
+      projectHistory.commit(beforeEdit, project);
+      samplerZoneEditStatus.textContent = 'Zone mapping updated.';
+      updateProjectUi();
+      await persistProject();
+    })().catch(error => {
+      project = beforeEdit;
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not update zone.';
+      updateProjectUi();
+    });
+  });
+  samplerZoneDelete.addEventListener('click', () => {
+    const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
+    if (!track || !zones[selectedSamplerZoneIndex]) return;
+    if (zones.length === 1) {
+      samplerZoneEditStatus.textContent = 'Keep at least one zone; remove or replace the sampler track to clear its sample.';
+      return;
+    }
+    const beforeEdit = project, nextZones = zones.filter((_, index) => index !== selectedSamplerZoneIndex);
+    project = updateProjectTrack(project, track.id, { samplerSampleZones: nextZones });
+    const resources = resourceFor(track.id);
+    void (async () => {
+      if (audioReady && resources) {
+        const mapped = await Promise.all(nextZones.map(async zone => {
+          const asset = await sampleAssets.load(zone.assetId);
+          if (!asset) throw new Error('Could not reload sampler zone asset: ' + zone.assetId);
+          return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: asset.data };
+        }));
+        await resources.instrument.loadSamplerSamples(mapped);
+      }
+      projectHistory.commit(beforeEdit, project);
+      selectedSamplerZoneIndex = Math.min(selectedSamplerZoneIndex, nextZones.length - 1);
+      samplerZoneEditStatus.textContent = 'Zone removed. The audio asset remains in the library.';
+      updateProjectUi();
+      await persistProject();
+    })().catch(error => {
+      project = beforeEdit;
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not delete zone.';
+      updateProjectUi();
+    });
+  });
 
   sampleAuditionButton.addEventListener('click', () => {
     const selected = activeTrack();
