@@ -6,6 +6,7 @@ import {
 import type { StudioObjectPlacement } from './ControllerModel.js';
 import { normalizeTurntableScratchPoint, resolveTurntablePinch } from './turntable/TurntableScratchMapping.js';
 import { StrikeVelocityTracker } from './StrikeVelocityTracker.js';
+import { isInstrumentContact } from './InstrumentContact.js';
 
 /** Recognisable procedural studio props, plus a hand-scratchable VR turntable. */
 export class StudioSpatialAdapter {
@@ -820,24 +821,28 @@ export class StudioSpatialAdapter {
           const data = mesh.userData;
           if (!data.instrumentKey && !data.drumPad) return;
           const local = mesh.worldToLocal(point.clone());
-          let touching = false;
-          if (data.instrumentKey) {
-            const half = data.hitHalfExtents as number[];
-            touching = Math.abs(local.x) <= half[0]! &&
-              Math.abs(local.y) <= half[1]! &&
-              Math.abs(local.z) <= half[2]!;
-          } else {
-            const radius = Number(data.hitRadius ?? 0.115);
-            const halfHeight = Number(data.hitHalfHeight ?? 0.12);
-            // Include cymbal-specific radii and reject hover well above pads.
-            touching = local.x * local.x + local.z * local.z <= radius * radius &&
-              local.y >= -0.045 && local.y <= Math.min(0.065, halfHeight);
-          }
+          const pitch = Number(data.pitch);
+          const contactKey = placement.id + ':' + hand + ':' + String(pitch);
+          const retainingContact = this.activeInstrumentNotes.has(contactKey);
+          const touching = data.instrumentKey
+            ? isInstrumentContact(local.x, local.y, local.z, {
+                type: 'key',
+                halfExtents: data.hitHalfExtents as [number, number, number],
+              }, retainingContact)
+            : isInstrumentContact(local.x, local.y, local.z, {
+                type: 'pad',
+                radius: Number(data.hitRadius ?? 0.115),
+                minY: -0.045,
+                maxY: Math.min(0.065, Number(data.hitHalfHeight ?? 0.12)),
+              }, retainingContact);
           if (!touching) return;
           const center = mesh.getWorldPosition(new Vector3());
           const blackKeyPriority = data.instrumentKey && data.blackKey ? -0.035 : 0;
-          const score = point.distanceTo(center) + blackKeyPriority;
-          candidates.push({ placement, mesh, pitch: Number(data.pitch), oneShot: Boolean(data.drumPad), score });
+          // Prefer the currently held key/pad when expanded contact regions
+          // overlap, but allow a deliberate move to a neighboring note.
+          const activeContactPriority = retainingContact ? -0.05 : 0;
+          const score = point.distanceTo(center) + blackKeyPriority + activeContactPriority;
+          candidates.push({ placement, mesh, pitch, oneShot: Boolean(data.drumPad), score });
         });
       }
       // One fingertip should play one key/pad. Black keys win where their
