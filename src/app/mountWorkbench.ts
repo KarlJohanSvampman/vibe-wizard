@@ -4006,8 +4006,8 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
         updatedAt: new Date().toISOString(),
       });
       await refreshAssetBrowser();
-      const rootNote = Number(samplerZoneRootInput.value), lowNote = Number(samplerZoneLowInput.value), highNote = Number(samplerZoneHighInput.value);
-      const lowVelocity = Number(samplerZoneLowVelocityInput.value), highVelocity = Number(samplerZoneHighVelocityInput.value);
+      const rootNote = Number(samplerZoneRootInput?.value ?? 60), lowNote = Number(samplerZoneLowInput?.value ?? 0), highNote = Number(samplerZoneHighInput?.value ?? 127);
+      const lowVelocity = Number(samplerZoneLowVelocityInput?.value ?? 1), highVelocity = Number(samplerZoneHighVelocityInput?.value ?? 127);
       if (![rootNote, lowNote, highNote].every(Number.isInteger) || rootNote < 0 || rootNote > 127 || lowNote < 0 || highNote > 127 || lowNote > rootNote || rootNote > highNote || ![lowVelocity, highVelocity].every(Number.isInteger) || lowVelocity < 1 || highVelocity > 127 || lowVelocity > highVelocity) throw new Error('Sampler mapping must have ordered MIDI key and velocity ranges.');
       const beforeEdit = project; const previousZones = track.samplerSampleZones ?? [];
       const nextZone = { rootNote, lowNote, highNote, assetId, lowVelocity, highVelocity };
