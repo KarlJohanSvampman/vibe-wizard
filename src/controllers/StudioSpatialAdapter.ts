@@ -7,6 +7,7 @@ import type { StudioObjectPlacement } from './ControllerModel.js';
 import { normalizeTurntableScratchPoint, resolveTurntablePinch } from './turntable/TurntableScratchMapping.js';
 import { StrikeVelocityTracker } from './StrikeVelocityTracker.js';
 import { isInstrumentContact } from './InstrumentContact.js';
+import { scheduleRetriggerableTimeout } from './RetriggerableTimeout.js';
 
 /** Recognisable procedural studio props, plus a hand-scratchable VR turntable. */
 export class StudioSpatialAdapter {
@@ -951,17 +952,10 @@ export class StudioSpatialAdapter {
               hit.scale.y = oneShot ? 1.2 : 0.76; material.emissive.setHex(0x385b80); material.emissiveIntensity = 0.5;
               this.controllerActive.set(hand, { trackId, sourceId: trackId, noteId, mesh: hit, oneShot });
               if (oneShot) {
-                const previousTimer = this.controllerFlashTimers.get(hit);
-                if (previousTimer !== undefined) clearTimeout(previousTimer);
-                const timer = setTimeout(() => {
-                  // An older hit must never clear the feedback from a newer
-                  // retrigger on the same drum pad.
-                  if (this.controllerFlashTimers.get(hit) !== timer) return;
-                  this.controllerFlashTimers.delete(hit);
+                scheduleRetriggerableTimeout(this.controllerFlashTimers, hit, () => {
                   hit.scale.y = hit.userData.controllerBaseScaleY ?? hit.scale.y;
                   material.emissiveIntensity = 0;
                 }, 140);
-                this.controllerFlashTimers.set(hit, timer);
               }
             }
           }
