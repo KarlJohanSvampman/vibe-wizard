@@ -2,6 +2,7 @@ import { VisibilityState, type World } from '@iwsdk/core';
 import type { MusicalEvent, NoteOffEvent, NoteOnEvent } from '../audio/events.js';
 import { AudioRuntime } from '../audio/AudioRuntime.js';
 import { AudioEngine } from '../audio/AudioEngine.js';
+import { findSampleZoneOverlaps } from '../audio/SampleZoneDiagnostics.js';
 import { MasterAudioBus } from '../audio/MasterAudioBus.js';
 import { DelayEffect } from '../audio/effects/DelayEffect.js';
 import { ReverbEffect } from '../audio/effects/ReverbEffect.js';
@@ -2808,9 +2809,13 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     const samplerResources = selectedTrack ? resourceFor(selectedTrack.id) : undefined;
     const samplerLoaded = samplerResources?.instrument.hasSample === true;
     const mappedZones = selectedTrack?.samplerSampleZones ?? [];
-    samplerZoneSummary.textContent = mappedZones.length
+    const zoneOverlaps = findSampleZoneOverlaps(mappedZones);
+    const zoneSummary = mappedZones.length
       ? mappedZones.length + ' mapped zone(s) · ' + mappedZones.map(zone => 'root ' + zone.rootNote + ' [' + (zone.lowNote ?? 0) + '–' + (zone.highNote ?? 127) + '] vel ' + zone.lowVelocity + '–' + zone.highVelocity).join(' · ')
       : 'No mapped zones · legacy single-sample projects are supported.';
+    samplerZoneSummary.textContent = zoneOverlaps.length
+      ? zoneSummary + ' · ⚠ ' + zoneOverlaps.length + ' overlapping mapping pair(s): ' + zoneOverlaps.slice(0, 3).map(overlap => 'zones ' + (overlap.firstIndex + 1) + '/' + (overlap.secondIndex + 1) + ' keys ' + overlap.keyRange[0] + '–' + overlap.keyRange[1] + ', vel ' + overlap.velocityRange[0] + '–' + overlap.velocityRange[1]).join(' · ') + (zoneOverlaps.length > 3 ? ' · +' + (zoneOverlaps.length - 3) + ' more' : '')
+      : zoneSummary;
     if (selectedSamplerZoneIndex >= mappedZones.length) selectedSamplerZoneIndex = Math.max(0, mappedZones.length - 1);
     samplerZoneSelect.replaceChildren();
     mappedZones.forEach((zone, index) => {
