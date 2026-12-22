@@ -20,6 +20,7 @@ export class StudioSpatialAdapter {
   private readonly strikeVelocityTrackers = new Map<'left' | 'right', StrikeVelocityTracker>();
   private readonly controllerTriggerDown = new Map<'left' | 'right', boolean>();
   private readonly controllerActive = new Map<'left' | 'right', { trackId: string; sourceId: string; noteId: string; mesh: Mesh; oneShot: boolean }>();
+  private readonly controllerFlashTimers = new Map<Mesh, ReturnType<typeof setTimeout>>();
   private readonly controllerRaycaster = new Raycaster();
   private readonly controllerDirection = new Vector3(0, 0, -1);
   private readonly controllerQuaternion = new Quaternion();
@@ -949,7 +950,19 @@ export class StudioSpatialAdapter {
               hit.userData.controllerBaseScaleY ??= hit.scale.y;
               hit.scale.y = oneShot ? 1.2 : 0.76; material.emissive.setHex(0x385b80); material.emissiveIntensity = 0.5;
               this.controllerActive.set(hand, { trackId, sourceId: trackId, noteId, mesh: hit, oneShot });
-              if (oneShot) setTimeout(() => { hit.scale.y = hit.userData.controllerBaseScaleY ?? hit.scale.y; material.emissiveIntensity = 0; }, 140);
+              if (oneShot) {
+                const previousTimer = this.controllerFlashTimers.get(hit);
+                if (previousTimer !== undefined) clearTimeout(previousTimer);
+                const timer = setTimeout(() => {
+                  // An older hit must never clear the feedback from a newer
+                  // retrigger on the same drum pad.
+                  if (this.controllerFlashTimers.get(hit) !== timer) return;
+                  this.controllerFlashTimers.delete(hit);
+                  hit.scale.y = hit.userData.controllerBaseScaleY ?? hit.scale.y;
+                  material.emissiveIntensity = 0;
+                }, 140);
+                this.controllerFlashTimers.set(hit, timer);
+              }
             }
           }
         }
@@ -965,6 +978,12 @@ export class StudioSpatialAdapter {
   }
   private releaseInstrumentNotes(): void {
     const now = performance.now() / 1000;
+    for (const [mesh, timer] of this.controllerFlashTimers) {
+      clearTimeout(timer);
+      mesh.scale.y = mesh.userData.controllerBaseScaleY ?? mesh.scale.y;
+      (mesh.material as MeshStandardMaterial).emissiveIntensity = 0;
+    }
+    this.controllerFlashTimers.clear();
     for (const note of this.activeInstrumentNotes.values()) {
       if (!note.oneShot) this.onInstrumentNoteOff?.(note.trackId, note.sourceId, note.noteId, now);
       note.mesh.scale.y = note.baseScaleY;
