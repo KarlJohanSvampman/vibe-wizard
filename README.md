@@ -28,7 +28,7 @@ The prototype includes:
 - A versioned project model, IndexedDB persistence, and migration from schema versions 1, 2, and 3.
 - Track selection/arming, saved-clip selection, and X/Y automation + note visualization.
 
-Instrument tracks now select from four distinct voice families: an expressive analog-style synth, an additive piano voice, a synthesized one-shot drum kit, and a chromatic sampler for imported audio. Sample bytes are stored separately in IndexedDB and projects retain a stable asset reference. The piano and drum voices are generated locally with Web Audio; the sampler plays user-provided audio without uploading it. An AI Sample Studio accepts prompts and runs asynchronous generation jobs through a configurable backend, then creates a sampler track with the generated audio and saved prompt/provider provenance.
+Instrument tracks now select from four distinct voice families: an expressive analog-style synth, an additive piano voice, a synthesized one-shot drum kit, and a chromatic sampler for imported audio. The sampler supports multiple key-ranged sample zones with independent root notes, velocity selection, round-robin alternates, and per-zone loop points; older single-sample projects remain supported. Sample bytes are stored separately in IndexedDB and projects retain stable asset references. The piano and drum voices are generated locally with Web Audio; the sampler plays user-provided audio without uploading it. An AI Sample Studio accepts prompts and runs asynchronous generation jobs through a configurable backend, then creates a sampler track with the generated audio and saved prompt/provider provenance.
 
 ## Run locally
 
@@ -81,7 +81,7 @@ Run the Vite workbench separately with `npm run dev`. The AI panel defaults to `
 3. Choose Analog Synth, Piano, Drum Kit, or Sampler in the New Track Instrument selector, then press + Add instrument.
 4. Select a track, arm it, then record a performance. Clips are saved to the selected track.
 5. Adjust its independent Track Level and Stereo Pan. Mute and Solo operate across the project mix.
-6. Use the saved-clip selector and Play clip to audition one clip on its assigned instrument. Sampler tracks expose a local audio-file import control; supported files are decoded by the browser and their bytes are stored in IndexedDB.
+6. Use the saved-clip selector and Play clip to audition one clip on its assigned instrument. Sampler tracks expose a local audio-file import control; set the zone root note and playable key range before each import to build a multisample instrument. Supported files are decoded by the browser and their bytes are stored in IndexedDB.
 
 All instrument instances share one AudioContext but have independent voices and track-output buses. Piano and drum synthesis use native Web Audio nodes, while sampler tracks decode an audio file and play it chromatically around MIDI note 60. Imported and AI-generated samples remain on the device in a separate IndexedDB asset store; no audio is uploaded. The AI Sample Studio connects to the included local FastAPI gateway through the same-origin `/api` route. The Vite dev server proxies this route to the loopback-only gateway, so the browser and Meta Quest can use the same origin. The gateway uses ElevenLabs SFX v3 text-to-sound generation, with its API key kept in the server-side `.env` file. It turns generated audio into a new Sampler track and stores the sample and prompt provenance locally.
 

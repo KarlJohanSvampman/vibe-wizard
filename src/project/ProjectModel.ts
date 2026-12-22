@@ -50,6 +50,8 @@ export interface ProjectTrack {
   readonly sampleAssetId?: string;
   readonly sampleFileName?: string;
   readonly samplerSettings?: SamplerSettings;
+  /** Optional multi-zone sampler mapping; legacy sampleAssetId remains the fallback. */
+  readonly samplerSampleZones?: readonly { readonly rootNote: number; readonly lowNote?: number; readonly highNote?: number; readonly assetId: string; readonly lowVelocity: number; readonly highVelocity: number; readonly roundRobinGroup?: string; readonly loopStartSeconds?: number; readonly loopEndSeconds?: number }[];
   /** Optional ADSR profile copied from an assigned generated instrument. */
   readonly instrumentEnvelope?: InstrumentEnvelope;
   /** Per-MIDI-note asset references for legacy one-sample-per-pad drum kits. */
@@ -144,7 +146,7 @@ export interface ProjectSnapshot {
 }
 
 export type ProjectTrackPatch = Partial<
-  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'keyboardSampleZones' | 'frettedSampleAssetIds' | 'frettedSampleZones' | 'effects' | 'sends'>
+  Pick<ProjectTrack, 'name' | 'muted' | 'solo' | 'armed' | 'volume' | 'pan' | 'sampleAssetId' | 'sampleFileName' | 'samplerSettings' | 'samplerSampleZones' | 'instrumentEnvelope' | 'drumKitAssetIds' | 'drumKitSampleZones' | 'keyboardSampleAssetIds' | 'keyboardSampleZones' | 'frettedSampleAssetIds' | 'frettedSampleZones' | 'effects' | 'sends'>
 >;
 
 export interface ProjectTimingPatch {
@@ -893,6 +895,7 @@ export function validateProjectSnapshot(value: unknown): ProjectSnapshot {
       (item.instrumentType !== undefined && !isInstrumentType(item.instrumentType)) ||
       (item.sampleAssetId !== undefined && typeof item.sampleAssetId !== 'string') ||
       (item.sampleFileName !== undefined && typeof item.sampleFileName !== 'string') ||
+      (item.samplerSampleZones !== undefined && (!Array.isArray(item.samplerSampleZones) || item.samplerSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.rootNote) || (zone.rootNote as number) < 0 || (zone.rootNote as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || ((zone.lowNote === undefined) !== (zone.highNote === undefined)) || (zone.lowNote !== undefined && (!Number.isInteger(zone.lowNote) || (zone.lowNote as number) < 0 || (zone.lowNote as number) > (zone.rootNote as number))) || (zone.highNote !== undefined && (!Number.isInteger(zone.highNote) || (zone.highNote as number) < (zone.rootNote as number) || (zone.highNote as number) > 127)) || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number) || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim())) || ((zone.loopStartSeconds === undefined) !== (zone.loopEndSeconds === undefined)) || (zone.loopStartSeconds !== undefined && (!finiteNumber(zone.loopStartSeconds) || zone.loopStartSeconds < 0)) || (zone.loopEndSeconds !== undefined && (!finiteNumber(zone.loopEndSeconds) || zone.loopEndSeconds <= (zone.loopStartSeconds as number)))))) ||
       (item.drumKitAssetIds !== undefined && (!isRecord(item.drumKitAssetIds) || Object.entries(item.drumKitAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||
       (item.drumKitSampleZones !== undefined && (!Array.isArray(item.drumKitSampleZones) || item.drumKitSampleZones.some((zone: unknown) => !isRecord(zone) || !Number.isInteger(zone.pitch) || (zone.pitch as number) < 0 || (zone.pitch as number) > 127 || typeof zone.assetId !== 'string' || !zone.assetId.trim() || !Number.isInteger(zone.lowVelocity) || (zone.lowVelocity as number) < 1 || !Number.isInteger(zone.highVelocity) || (zone.highVelocity as number) > 127 || (zone.lowVelocity as number) > (zone.highVelocity as number) || (zone.roundRobinGroup !== undefined && (typeof zone.roundRobinGroup !== 'string' || !zone.roundRobinGroup.trim()))))) ||
       (item.keyboardSampleAssetIds !== undefined && (!isRecord(item.keyboardSampleAssetIds) || Object.entries(item.keyboardSampleAssetIds).some(([pitch, assetId]) => !/^\d+$/.test(pitch) || Number(pitch) < 0 || Number(pitch) > 127 || typeof assetId !== 'string' || !assetId.trim()))) ||

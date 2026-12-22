@@ -69,6 +69,8 @@ export class AudioEngine implements RackModule {
   private synthCutoff = 12000;
   private synthResonance = 0.7;
   private sampleBuffer: AudioBuffer | undefined;
+  private readonly samplerSampleBuffers = new Map<number, { lowNote?: number; highNote?: number; lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
+  private readonly samplerRoundRobinCounters = new Map<string, number>();
   private readonly drumSampleBuffers = new Map<number, { lowVelocity: number; highVelocity: number; roundRobinGroup?: string; buffer: AudioBuffer }[]>();
   private readonly drumRoundRobinCounters = new Map<string, number>();
   private readonly keyboardSampleBuffers = new Map<number, { lowNote?: number; highNote?: number; lowVelocity: number; highVelocity: number; articulation: 'attack' | 'sustain'; roundRobinGroup?: string; buffer: AudioBuffer; loopStart?: number; loopEnd?: number }[]>();
@@ -118,14 +120,14 @@ export class AudioEngine implements RackModule {
   }
 
   get hasSample(): boolean {
-    return this.sampleBuffer !== undefined;
+    return this.sampleBuffer !== undefined || this.samplerSampleBuffers.size > 0;
   }
 
   performanceTimeForAudioTime(audioTime: number): number {
     return this.runtime.performanceTimeForAudioTime(audioTime);
   }
 
-  get sampleDuration(): number { return this.sampleBuffer?.duration ?? 0; }
+  get sampleDuration(): number { return this.sampleBuffer?.duration ?? this.samplerSampleBuffers.values().next().value?.[0]?.buffer.duration ?? 0; }
 
   get activeVoiceCount(): number { return this.voices.size; }
 
@@ -179,8 +181,25 @@ export class AudioEngine implements RackModule {
   }
 
   clearSample(): void {
-    this.stopAudition();
-    this.sampleBuffer = undefined;
+    this.stopAudition(); this.sampleBuffer = undefined; this.samplerSampleBuffers.clear(); this.samplerRoundRobinCounters.clear();
+  }
+  /** Decode key- and velocity-ranged zones for a general-purpose sampler track. */
+  async loadSamplerSamples(samples: readonly { rootNote: number; lowNote?: number; highNote?: number; data: ArrayBuffer; lowVelocity?: number; highVelocity?: number; roundRobinGroup?: string; loopStartSeconds?: number; loopEndSeconds?: number }[]): Promise<void> {
+    if (this.instrumentType !== 'sampler') throw new Error('Sample zones can only be loaded into a sampler instrument.');
+    if (!samples.length) throw new Error('A sampler must contain at least one sample zone.');
+    const context = this.runtime.requireContext();
+    const decoded = await Promise.all(samples.map(async item => {
+      if (!Number.isInteger(item.rootNote) || item.rootNote < 0 || item.rootNote > 127) throw new Error('Sampler zone root note must be between 0 and 127.');
+      if ((item.lowNote === undefined) !== (item.highNote === undefined) || (item.lowNote !== undefined && (!Number.isInteger(item.lowNote) || item.lowNote < 0 || item.lowNote > item.rootNote || !Number.isInteger(item.highNote) || item.highNote! < item.rootNote || item.highNote! > 127))) throw new Error('Sampler zone key range must include its root note and stay within MIDI 0–127.');
+      const lowVelocity = item.lowVelocity ?? 1, highVelocity = item.highVelocity ?? 127;
+      if (!Number.isInteger(lowVelocity) || lowVelocity < 1 || !Number.isInteger(highVelocity) || highVelocity > 127 || lowVelocity > highVelocity) throw new Error('Sampler zone velocity range must be ordered from 1 to 127.');
+      const buffer = await context.decodeAudioData(item.data.slice(0));
+      const hasLoopStart = item.loopStartSeconds !== undefined, hasLoopEnd = item.loopEndSeconds !== undefined;
+      if (hasLoopStart !== hasLoopEnd || (hasLoopStart && (!Number.isFinite(item.loopStartSeconds) || item.loopStartSeconds! < 0 || !Number.isFinite(item.loopEndSeconds) || item.loopEndSeconds! <= item.loopStartSeconds! || item.loopEndSeconds! > buffer.duration))) throw new Error('Sampler zone loop points must be ordered and inside the sample.');
+      return { rootNote: item.rootNote, lowNote: item.lowNote, highNote: item.highNote, lowVelocity, highVelocity, roundRobinGroup: item.roundRobinGroup, buffer, loopStart: item.loopStartSeconds, loopEnd: item.loopEndSeconds };
+    }));
+    this.stopAudition(); this.sampleBuffer = undefined; this.samplerSampleBuffers.clear(); this.samplerRoundRobinCounters.clear();
+    for (const item of decoded) { const zones = this.samplerSampleBuffers.get(item.rootNote) ?? []; zones.push(item); this.samplerSampleBuffers.set(item.rootNote, zones); }
   }
 
   /** Decode independently mapped one-shot drum samples on the shared project AudioContext. */
@@ -242,12 +261,13 @@ export class AudioEngine implements RackModule {
   async loadSample(data: ArrayBuffer): Promise<void> {
     const context = this.runtime.requireContext();
     this.clearSample();
+    this.samplerSampleBuffers.clear(); this.samplerRoundRobinCounters.clear();
     this.sampleBuffer = await context.decodeAudioData(data.slice(0));
   }
 
   /** Audition without creating a sequencer or recorder event. */
   auditionSample(pitch = this.samplerSettings.rootNote): void {
-    if (this.instrumentType !== 'sampler' || !this.sampleBuffer || !this.masterGain) return;
+    if (this.instrumentType !== 'sampler' || !this.hasSample || !this.masterGain) return;
     this.stopAudition();
     this.noteOn({
       kind: 'note-on', sourceId: this.id, noteId: this.auditionNoteId,
@@ -475,14 +495,31 @@ export class AudioEngine implements RackModule {
         sourceStopTimes.set(tom, startTime + 0.4);
       }
       }
-    } else if (this.sampleBuffer) {
-      const sample = context.createBufferSource();
-      sample.buffer = this.sampleBuffer;
+    } else if (this.sampleBuffer || this.samplerSampleBuffers.size > 0) {
       const settings = this.samplerSettings;
-      const duration = this.sampleBuffer.duration;
+      let buffer = this.sampleBuffer; let rootNote = settings.rootNote;
+      let zoneLoopStart: number | undefined, zoneLoopEnd: number | undefined;
+      if (this.samplerSampleBuffers.size > 0) {
+        const nearest = selectSampleRoot(this.samplerSampleBuffers.entries(), pitch);
+        if (nearest) {
+          rootNote = nearest[0];
+          const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+          const matching = nearest[1].filter(zone => velocityMidi >= zone.lowVelocity && velocityMidi <= zone.highVelocity);
+          const candidates = matching.length ? matching : [...nearest[1]].sort((a, b) => Math.abs((a.lowVelocity + a.highVelocity) / 2 - velocityMidi) - Math.abs((b.lowVelocity + b.highVelocity) / 2 - velocityMidi));
+          const group = candidates[0]?.roundRobinGroup ?? 'sampler-' + rootNote + '-v' + candidates[0]?.lowVelocity;
+          const grouped = candidates.filter(zone => (zone.roundRobinGroup ?? group) === group);
+          const index = this.samplerRoundRobinCounters.get(group) ?? 0;
+          const chosen = grouped[index % grouped.length] ?? candidates[0];
+          if (grouped.length > 1) this.samplerRoundRobinCounters.set(group, index + 1);
+          buffer = chosen?.buffer; zoneLoopStart = chosen?.loopStart; zoneLoopEnd = chosen?.loopEnd;
+        }
+      }
+      if (!buffer) { addOscillator('triangle', 1); } else {
+      const sample = context.createBufferSource(); sample.buffer = buffer;
+      const duration = buffer.duration;
       const offset = clamp(settings.startPosition, 0, 0.999) * duration;
       const end = clamp(settings.endPosition, settings.startPosition + 0.001, 1) * duration;
-      const rate = midiToFrequency(pitch) / midiToFrequency(settings.rootNote);
+      const rate = midiToFrequency(pitch) / midiToFrequency(rootNote);
       sample.playbackRate.setValueAtTime(rate, startTime);
       if (oneShot) {
         // Fade a one-shot sample over its final few milliseconds to avoid a
@@ -495,14 +532,12 @@ export class AudioEngine implements RackModule {
       }
       if (settings.loopEnabled && settings.playbackMode === 'gate') {
         sample.loop = true;
-        sample.loopStart = clamp(settings.loopStart, settings.startPosition, settings.endPosition) * duration;
-        sample.loopEnd = clamp(settings.loopEnd, settings.loopStart + 0.001, settings.endPosition) * duration;
+        sample.loopStart = zoneLoopStart ?? clamp(settings.loopStart, settings.startPosition, settings.endPosition) * duration;
+        sample.loopEnd = zoneLoopEnd ?? clamp(settings.loopEnd, settings.loopStart + 0.001, settings.endPosition) * duration;
       }
-      sample.connect(envelope);
-      sources.push(sample);
-      nodes.push(sample);
+      sample.connect(envelope); sources.push(sample); nodes.push(sample);
       pitchControls.push({ parameter: sample.playbackRate, multiplier: 1 });
-
+      }
     } else {
       // Keep an unloaded sampler track responsive, while the UI asks for a file.
       addOscillator('triangle', 1);
@@ -544,7 +579,7 @@ export class AudioEngine implements RackModule {
       };
       if (this.instrumentType === 'sampler' && source === sources[0]) {
         const sample = source as AudioBufferSourceNode;
-        const duration = this.sampleBuffer?.duration ?? 0;
+        const duration = sample.buffer?.duration ?? 0;
         const offset = clamp(this.samplerSettings.startPosition, 0, 0.999) * duration;
         const end = clamp(this.samplerSettings.endPosition, this.samplerSettings.startPosition + 0.001, 1) * duration;
         if (sample.loop) sample.start(startTime, offset);
