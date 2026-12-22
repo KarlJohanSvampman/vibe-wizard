@@ -671,6 +671,9 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '          <label for="sampler-edit-low-velocity"><span>MIN VELOCITY · 1–127</span><input id="sampler-edit-low-velocity" type="number" min="1" max="127" step="1" value="1" /></label>',
     '          <label for="sampler-edit-high-velocity"><span>MAX VELOCITY · 1–127</span><input id="sampler-edit-high-velocity" type="number" min="1" max="127" step="1" value="127" /></label>',
     '          <label for="sampler-edit-round-robin"><span>ROUND-ROBIN GROUP · OPTIONAL</span><input id="sampler-edit-round-robin" type="text" maxlength="64" placeholder="e.g. soft-attack" /></label>',
+    '          <label class="loop-toggle" for="sampler-edit-loop"><input id="sampler-edit-loop" type="checkbox" /> <span>Enable this zone loop</span></label>',
+    '          <label for="sampler-edit-loop-start"><span>ZONE LOOP START · SECONDS</span><input id="sampler-edit-loop-start" type="number" min="0" step="0.001" value="0" /></label>',
+    '          <label for="sampler-edit-loop-end"><span>ZONE LOOP END · SECONDS</span><input id="sampler-edit-loop-end" type="number" min="0.001" step="0.001" value="1" /></label>',
     '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
     '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
@@ -1519,6 +1522,9 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerEditLowVelocity = get<HTMLInputElement>('#sampler-edit-low-velocity');
   const samplerEditHighVelocity = get<HTMLInputElement>('#sampler-edit-high-velocity');
   const samplerEditRoundRobin = get<HTMLInputElement>('#sampler-edit-round-robin');
+  const samplerEditLoop = get<HTMLInputElement>('#sampler-edit-loop');
+  const samplerEditLoopStart = get<HTMLInputElement>('#sampler-edit-loop-start');
+  const samplerEditLoopEnd = get<HTMLInputElement>('#sampler-edit-loop-end');
   const samplerZoneApply = get<HTMLButtonElement>('#sampler-zone-apply');
   const samplerZoneDelete = get<HTMLButtonElement>('#sampler-zone-delete');
   const samplerZoneEditStatus = get<HTMLElement>('#sampler-zone-edit-status');
@@ -2822,6 +2828,12 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerEditLowVelocity.value = String(selectedZone?.lowVelocity ?? 1);
     samplerEditHighVelocity.value = String(selectedZone?.highVelocity ?? 127);
     samplerEditRoundRobin.value = selectedZone?.roundRobinGroup ?? '';
+    samplerEditLoop.checked = selectedZone?.loopStartSeconds !== undefined && selectedZone?.loopEndSeconds !== undefined;
+    samplerEditLoopStart.value = String(selectedZone?.loopStartSeconds ?? 0);
+    samplerEditLoopEnd.value = String(selectedZone?.loopEndSeconds ?? 1);
+    samplerEditLoop.disabled = !selectedZone || recorder.isRecording;
+    samplerEditLoopStart.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
+    samplerEditLoopEnd.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
     for (const control of [samplerEditRoot, samplerEditLow, samplerEditHigh, samplerEditLowVelocity, samplerEditHighVelocity, samplerEditRoundRobin, samplerZoneApply, samplerZoneDelete]) control.disabled = !selectedZone || recorder.isRecording;
     samplerZoneRootInput.value = String(selectedTrack?.samplerSettings?.rootNote ?? DEFAULT_SAMPLER_SETTINGS.rootNote);
     samplerResources?.instrument.setSamplerSettings(samplerSettings);
@@ -4103,6 +4115,10 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     selectedSamplerZoneIndex = Number(samplerZoneSelect.value) || 0;
     updateProjectUi();
   });
+  samplerEditLoop.addEventListener('change', () => {
+    samplerEditLoopStart.disabled = !samplerEditLoop.checked || recorder.isRecording;
+    samplerEditLoopEnd.disabled = !samplerEditLoop.checked || recorder.isRecording;
+  });
   samplerZoneApply.addEventListener('click', () => {
     const track = activeTrack();
     const zones = track?.samplerSampleZones ?? [];
@@ -4111,11 +4127,21 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     const rootNote = Number(samplerEditRoot.value), lowNote = Number(samplerEditLow.value), highNote = Number(samplerEditHigh.value);
     const lowVelocity = Number(samplerEditLowVelocity.value), highVelocity = Number(samplerEditHighVelocity.value);
     const roundRobinGroup = samplerEditRoundRobin.value.trim();
+    const loopStartSeconds = Number(samplerEditLoopStart.value);
+    const loopEndSeconds = Number(samplerEditLoopEnd.value);
+    if (samplerEditLoop.checked && (!Number.isFinite(loopStartSeconds) || !Number.isFinite(loopEndSeconds) || loopStartSeconds < 0 || loopEndSeconds <= loopStartSeconds)) {
+      samplerZoneEditStatus.textContent = 'Zone loop end must be greater than its non-negative start.';
+      return;
+    }
     if (![rootNote, lowNote, highNote].every(Number.isInteger) || rootNote < 0 || rootNote > 127 || lowNote < 0 || highNote > 127 || lowNote > rootNote || rootNote > highNote || ![lowVelocity, highVelocity].every(Number.isInteger) || lowVelocity < 1 || highVelocity > 127 || lowVelocity > highVelocity) {
       samplerZoneEditStatus.textContent = 'Use a root inside the key range and ordered MIDI/velocity values.';
       return;
     }
-    const nextZone = { ...current, rootNote, lowNote, highNote, lowVelocity, highVelocity, ...(roundRobinGroup ? { roundRobinGroup } : { roundRobinGroup: undefined }) };
+    const nextZone = {
+      ...current, rootNote, lowNote, highNote, lowVelocity, highVelocity,
+      ...(roundRobinGroup ? { roundRobinGroup } : { roundRobinGroup: undefined }),
+      ...(samplerEditLoop.checked ? { loopStartSeconds, loopEndSeconds } : { loopStartSeconds: undefined, loopEndSeconds: undefined }),
+    };
     const nextZones = zones.map((zone, index) => index === selectedSamplerZoneIndex ? nextZone : zone);
     const beforeEdit = project;
     project = updateProjectTrack(project, track.id, { samplerSampleZones: nextZones });
