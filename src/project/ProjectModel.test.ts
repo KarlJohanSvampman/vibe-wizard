@@ -96,6 +96,15 @@ describe('project model', () => {
     expect(() => validateProjectSnapshot({ ...mapped, tracks: mapped.tracks.map(item => ({ ...item, drumKitAssetIds: { '128': 'bad' } })) })).toThrow(/invalid track/i);
   });
 
+  it('persists sampler key zones and rejects invalid root, key, and velocity mappings', () => {
+    const base = createDefaultProject('synth-main'); const sampler = addInstrumentTrack(base, 'Multi sampler', 'multi-sampler', new Date(), 'sampler');
+    const zones = [{ rootNote: 48, lowNote: 36, highNote: 59, assetId: 'low-zone', lowVelocity: 1, highVelocity: 63 }, { rootNote: 60, lowNote: 60, highNote: 84, assetId: 'high-zone', lowVelocity: 64, highVelocity: 127, roundRobinGroup: 'hard-layer' }];
+    const updated = updateProjectTrack(sampler, sampler.activeTrackId, { samplerSampleZones: zones });
+    expect(validateProjectSnapshot(updated).tracks[1]?.samplerSampleZones).toEqual(zones);
+    expect(() => validateProjectSnapshot({ ...updated, tracks: updated.tracks.map(track => ({ ...track, samplerSampleZones: [{ ...zones[0]!, lowNote: 49 }] })) })).toThrow(/invalid track/i);
+    expect(() => validateProjectSnapshot({ ...updated, tracks: updated.tracks.map(track => ({ ...track, samplerSampleZones: [{ ...zones[0]!, highVelocity: 128 }] })) })).toThrow(/invalid track/i);
+  });
+
   it('persists generated keyboard sample mappings and validates MIDI keys', () => {
     const project = createDefaultProject('keys-main');
     const withSamples = updateProjectTrack(project, project.activeTrackId, { keyboardSampleAssetIds: { '36': 'low-c', '60': 'middle-c', '84': 'high-c' } });

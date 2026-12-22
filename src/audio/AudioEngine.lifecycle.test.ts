@@ -190,6 +190,19 @@ describe('AudioEngine voice lifecycle', () => {
     await engine.dispose();
   });
 
+  it('loads sampler key zones and selects the nearest root inside its key range', async () => {
+    const h = createHarness(); const decoded = [{ duration: 1 }, { duration: 2 }] as unknown as AudioBuffer[]; let decodeIndex = 0;
+    (h.context as unknown as { decodeAudioData: (data: ArrayBuffer) => Promise<AudioBuffer> }).decodeAudioData = vi.fn(async () => decoded[decodeIndex++]!);
+    const bufferSources: Array<{ buffer: AudioBuffer | null; playbackRate: ReturnType<typeof parameter>; loop: boolean; loopStart: number; loopEnd: number; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; onended: (() => void) | null }> = [];
+    (h.context as unknown as { createBufferSource: () => unknown }).createBufferSource = vi.fn(() => { const source = { buffer: null, playbackRate: parameter(1), loop: false, loopStart: 0, loopEnd: 0, ...node(), start: vi.fn(), stop: vi.fn(), onended: null as (() => void) | null }; bufferSources.push(source); return source; });
+    const engine = new AudioEngine('multisample-sampler', h.runtime, 'sampler'); await engine.start();
+    await engine.loadSamplerSamples([{ rootNote: 48, lowNote: 36, highNote: 59, data: new ArrayBuffer(1) }, { rootNote: 72, lowNote: 60, highNote: 95, data: new ArrayBuffer(1) }]);
+    expect(engine.hasSample).toBe(true); engine.noteOn({ kind: 'note-on', sourceId: 'keyboard', noteId: 'C4', pitch: 65, velocity: 0.8, timestamp: 10 });
+    expect(bufferSources).toHaveLength(1); expect(bufferSources[0]!.buffer).toBe(decoded[1]);
+    expect(bufferSources[0]!.playbackRate.setValueAtTime).toHaveBeenCalledWith(2 ** ((65 - 72) / 12), 10);
+    expect(bufferSources[0]!.start).toHaveBeenCalledOnce(); await engine.dispose();
+  });
+
   it('uses a longer, pitch-sensitive release for piano voices', async () => {
     const h = createHarness();
     const engine = new AudioEngine('piano-release', h.runtime, 'piano');

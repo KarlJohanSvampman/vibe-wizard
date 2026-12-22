@@ -247,10 +247,19 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       }));
       await resources.instrument.loadDrumKitSamples(mapped);
     }
-    if (track.instrumentType === 'sampler' && track.sampleAssetId && !resources.instrument.hasSample) {
-      const asset = await sampleAssets.load(track.sampleAssetId);
-      if (asset) await resources.instrument.loadSample(asset.data);
-      else console.warn('Missing audio asset "' + track.sampleAssetId + '" for sampler track "' + track.name + '".');
+    if (track.instrumentType === 'sampler' && !resources.instrument.hasSample) {
+      if (track.samplerSampleZones?.length) {
+        const mapped = await Promise.all(track.samplerSampleZones.map(async zone => {
+          const asset = await sampleAssets.load(zone.assetId);
+          if (!asset) throw new Error('Missing sampler zone asset for MIDI root ' + zone.rootNote + '.');
+          return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: asset.data };
+        }));
+        await resources.instrument.loadSamplerSamples(mapped);
+      } else if (track.sampleAssetId) {
+        const asset = await sampleAssets.load(track.sampleAssetId);
+        if (asset) await resources.instrument.loadSample(asset.data);
+        else console.warn('Missing audio asset "' + track.sampleAssetId + '" for sampler track "' + track.name + '".');
+      }
     }
     applyTrackMix();
   };
@@ -537,8 +546,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       if (!resources) throw new Error('Selected sampler is not ready.');
       const loaded = await sampleAssets.load(selectedAsset.id);
       if (!loaded) throw new Error('This sound is no longer available.');
-      if (audioReady) await resources.instrument.loadSample(loaded.data);
-      project = updateProjectTrack(project, track.id, { sampleAssetId: loaded.id, sampleFileName: loaded.name });
+      const rootNote = Number(samplerZoneRootInput.value), lowNote = Number(samplerZoneLowInput.value), highNote = Number(samplerZoneHighInput.value);
+      if (![rootNote, lowNote, highNote].every(Number.isInteger) || rootNote < 0 || rootNote > 127 || lowNote < 0 || highNote > 127 || lowNote > rootNote || rootNote > highNote) throw new Error('Sampler zone mapping must satisfy 0 ≤ low key ≤ root note ≤ high key ≤ 127.');
+      const previousZones = track.samplerSampleZones ?? [];
+      const samplerSampleZones = [...previousZones.filter(zone => !(zone.rootNote === rootNote && zone.lowVelocity === 1 && zone.highVelocity === 127)), { rootNote, lowNote, highNote, assetId: loaded.id, lowVelocity: 1, highVelocity: 127 }];
+      project = updateProjectTrack(project, track.id, { sampleAssetId: loaded.id, sampleFileName: loaded.name, samplerSampleZones, samplerSettings: { ...(track.samplerSettings ?? DEFAULT_SAMPLER_SETTINGS), rootNote } });
+      if (audioReady) { const mapped = await Promise.all(samplerSampleZones.map(async zone => { const asset = await sampleAssets.load(zone.assetId); if (!asset) throw new Error('Could not reload sampler zone asset: ' + zone.assetId); return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: asset.data }; })); await resources.instrument.loadSamplerSamples(mapped); }
       await persistProject();
       updateProjectUi();
       await refreshAssetBrowser();
@@ -643,13 +656,18 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '      <label class="control-row" for="sampler-loop-start"><span><strong>Loop start</strong><small id="sampler-loop-start-time">0.00 s</small></span><input id="sampler-loop-start" type="range" min="0" max="0.999" step="0.001" value="0" /></label>',
     '      <label class="control-row" for="sampler-loop-end"><span><strong>Loop end</strong><small id="sampler-loop-end-time">100%</small></span><input id="sampler-loop-end" type="range" min="0.001" max="1" step="0.001" value="1" /></label>',
     '      <label for="sampler-root-note"><span>ROOT NOTE · MIDI</span><input id="sampler-root-note" type="number" min="0" max="127" step="1" value="60" /></label>',
+    '      <div class="sampler-zone-mapping"><p class="eyebrow">MULTISAMPLE ZONE MAPPING</p><p class="sampler-hint">Each imported sample becomes a zone. Set its root note and playable key range before importing.</p>',
+    '        <label for="sampler-zone-root"><span>NEW ZONE ROOT · MIDI</span><input id="sampler-zone-root" type="number" min="0" max="127" step="1" value="60" /></label>',
+    '        <label for="sampler-zone-low"><span>LOW KEY · MIDI</span><input id="sampler-zone-low" type="number" min="0" max="127" step="1" value="0" /></label>',
+    '        <label for="sampler-zone-high"><span>HIGH KEY · MIDI</span><input id="sampler-zone-high" type="number" min="0" max="127" step="1" value="127" /></label>',
+    '        <p id="sampler-zone-summary" class="sampler-hint">No mapped zones · legacy single-sample projects are supported.</p></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
     '        <label for="sampler-attack"><span>Attack · seconds</span><input id="sampler-attack" type="number" min="0.001" max="2" step="0.001" value="0.008" /></label>',
     '        <label for="sampler-decay"><span>Decay · seconds</span><input id="sampler-decay" type="number" min="0.001" max="5" step="0.01" value="0.12" /></label>',
     '        <label for="sampler-sustain"><span>Sustain · level</span><input id="sampler-sustain" type="number" min="0.01" max="1" step="0.01" value="0.8" /></label>',
     '        <label for="sampler-release"><span>Release · seconds</span><input id="sampler-release" type="number" min="0.01" max="5" step="0.01" value="0.14" /></label>',
     '      </div>',
-    '      <p class="sampler-hint">The root note plays the sample at its original pitch. Notes above and below transpose it chromatically. ADSR shapes held notes; one-shots play through independently.</p>',
+    '      <p class="sampler-hint">Each zone plays from its own root note and is selected by key range. Notes are transposed within the selected zone. ADSR shapes held notes; one-shots play through independently.</p>',
     '      <section class="sampler-transform-panel">',
     '        <div class="section-heading"><div><p class="eyebrow">AI SOUND TRANSFORMATION</p><h3>Create a variation</h3></div><span class="module-chip">AUDIO REFERENCE</span></div>',
     '        <label for="sampler-transform-prompt"><span>HOW SHOULD IT CHANGE?</span><textarea id="sampler-transform-prompt" rows="2" maxlength="4000" placeholder="Turn this into a dark ambient texture with deeper low end, evolving granular layers, and a slow cinematic atmosphere."></textarea></label>',
@@ -1476,6 +1494,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerLoopStartInput = get<HTMLInputElement>('#sampler-loop-start');
   const samplerLoopEndInput = get<HTMLInputElement>('#sampler-loop-end');
   const samplerRootNoteInput = get<HTMLInputElement>('#sampler-root-note');
+  const samplerZoneRootInput = get<HTMLInputElement>('#sampler-zone-root');
+  const samplerZoneLowInput = get<HTMLInputElement>('#sampler-zone-low');
+  const samplerZoneHighInput = get<HTMLInputElement>('#sampler-zone-high');
+  const samplerZoneSummary = get<HTMLElement>('#sampler-zone-summary');
   const samplerAttackInput = get<HTMLInputElement>('#sampler-attack');
   const samplerDecayInput = get<HTMLInputElement>('#sampler-decay');
   const samplerSustainInput = get<HTMLInputElement>('#sampler-sustain');
@@ -1567,7 +1589,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     !trackSelect || !trackList || !deleteTrackButton || !newInstrumentTypeSelect || !sampleImportRow || !sampleFileInput ||
     !sampleStatus || !samplerEditor || !sampleDurationLabel || !sampleAuditionButton || !sampleAuditionStopButton ||
     !samplerPlaybackMode || !samplerStartInput || !samplerEndInput || !samplerLoopInput ||
-    !samplerLoopStartInput || !samplerLoopEndInput || !samplerRootNoteInput || !samplerAttackInput || !samplerDecayInput || !samplerSustainInput || !samplerReleaseInput ||
+    !samplerLoopStartInput || !samplerLoopEndInput || !samplerRootNoteInput || !samplerZoneRootInput || !samplerZoneLowInput || !samplerZoneHighInput || !samplerZoneSummary || !samplerAttackInput || !samplerDecayInput || !samplerSustainInput || !samplerReleaseInput ||
     !samplerStartTime || !samplerEndTime || !samplerLoopStartTime || !samplerLoopEndTime || !aiServiceUrlInput || !aiSamplePromptInput || !aiSampleDurationInput ||
     !aiGenerateButton || !aiCancelButton || !aiGenerationStatus ||
     !assetRefreshButton || !assetSearchInput || !assetFilterSelect || !assetBrowserList ||
@@ -2754,6 +2776,10 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     const samplerSettings = selectedTrack?.samplerSettings ?? DEFAULT_SAMPLER_SETTINGS;
     const samplerResources = selectedTrack ? resourceFor(selectedTrack.id) : undefined;
     const samplerLoaded = samplerResources?.instrument.hasSample === true;
+    samplerZoneSummary.textContent = selectedTrack?.samplerSampleZones?.length
+      ? selectedTrack.samplerSampleZones.length + ' mapped zone(s) · ' + selectedTrack.samplerSampleZones.map(zone => 'root ' + zone.rootNote + ' [' + (zone.lowNote ?? 0) + '–' + (zone.highNote ?? 127) + ']').join(' · ')
+      : 'No mapped zones · legacy single-sample projects are supported.';
+    samplerZoneRootInput.value = String(selectedTrack?.samplerSettings?.rootNote ?? DEFAULT_SAMPLER_SETTINGS.rootNote);
     samplerResources?.instrument.setSamplerSettings(samplerSettings);
     const sampleDuration = samplerResources?.instrument.sampleDuration ?? 0;
     sampleDurationLabel.textContent = sampleDuration > 0 ? sampleDuration.toFixed(2) + ' s' : 'No sample loaded';
@@ -3975,19 +4001,18 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
         updatedAt: new Date().toISOString(),
       });
       await refreshAssetBrowser();
-      const beforeEdit = project;
-      project = updateProjectTrack(project, track.id, {
-        sampleAssetId: assetId,
-        sampleFileName: file.name,
-        samplerSettings: { ...DEFAULT_SAMPLER_SETTINGS },
-      });
-      projectHistory.commit(beforeEdit, project);
-      const resources = resourceFor(track.id);
-      resources?.instrument.clearSample();
-      if (audioReady && resources) await resources.instrument.loadSample(data);
-      sampleStatus.textContent = audioReady
-        ? 'Loaded: ' + file.name
-        : 'Stored: ' + file.name + ' · enable audio to decode';
+      const rootNote = Number(samplerZoneRootInput.value), lowNote = Number(samplerZoneLowInput.value), highNote = Number(samplerZoneHighInput.value);
+      if (![rootNote, lowNote, highNote].every(Number.isInteger) || rootNote < 0 || rootNote > 127 || lowNote < 0 || highNote > 127 || lowNote > rootNote || rootNote > highNote) throw new Error('Sampler zone mapping must satisfy 0 ≤ low key ≤ root note ≤ high key ≤ 127.');
+      const beforeEdit = project; const previousZones = track.samplerSampleZones ?? [];
+      const nextZone = { rootNote, lowNote, highNote, assetId, lowVelocity: 1, highVelocity: 127 };
+      const samplerSampleZones = [...previousZones.filter(zone => !(zone.rootNote === rootNote && zone.lowVelocity === 1 && zone.highVelocity === 127)), nextZone];
+      project = updateProjectTrack(project, track.id, { sampleAssetId: assetId, sampleFileName: file.name, samplerSampleZones, samplerSettings: { ...(track.samplerSettings ?? DEFAULT_SAMPLER_SETTINGS), rootNote } });
+      projectHistory.commit(beforeEdit, project); const resources = resourceFor(track.id); resources?.instrument.clearSample();
+      if (audioReady && resources) {
+        const mapped = await Promise.all(samplerSampleZones.map(async zone => { const saved = await sampleAssets.load(zone.assetId); if (!saved) throw new Error('Could not reload sampler zone asset: ' + zone.assetId); return { rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, data: saved.data }; }));
+        await resources.instrument.loadSamplerSamples(mapped);
+      }
+      sampleStatus.textContent = audioReady ? 'Added zone: ' + file.name + ' · root MIDI ' + rootNote + ' · keys ' + lowNote + '–' + highNote : 'Stored zone: ' + file.name + ' · root MIDI ' + rootNote + ' · enable audio to decode';
       updateProjectUi();
       await persistProject();
       await refreshAssetBrowser();

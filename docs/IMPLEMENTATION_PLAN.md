@@ -93,7 +93,7 @@ Vibe-Wizard is a local-first, browser-first DAW with a shared desktop/VR workflo
 - [ ] Implement EQ, distortion, compressor/limiter, chorus, and phaser.
 - [ ] Add effect parameter metadata, presets, and automation support.
 - [x] Add persisted sampler ADSR envelopes for gate-mode playback, with legacy-project defaults and editor controls.
-- [ ] Expand sampler to multi-sample zones, root-key ranges, velocity layers, and per-zone loop/pitch mapping.
+- [x] Add multi-sample zones to ordinary Sampler tracks with root-key ranges, velocity layers, round-robin groups, per-zone loop points, and legacy single-sample compatibility.
 - [ ] Add sample trimming and time-stretching as separate, testable capabilities.
 - [ ] Add a flexible drum-pad/sample-player instrument.
 - [ ] Add feature-detected, permission-gated MIDI input and output.
@@ -113,7 +113,7 @@ Vibe-Wizard is a local-first, browser-first DAW with a shared desktop/VR workflo
 ## Recommended execution order
 
 1. **Audio reliability:** add the remaining app-level track-switching regression and perform manual long-session/clipping smoke tests.
-2. **Sampler depth:** add multi-sample zones, velocity layers, and per-zone mapping; single-sample projects now have persisted ADSR envelope controls.
+2. **Sampler depth:** expose velocity-layer authoring and per-zone loop editing in the sampler UI; the audio engine and project model now support mapped zones.
 3. **Sound library and export:** improve asset discovery/management and render complete arrangements to audio.
 4. **AI transformation and music assistant:** build on the now-stable asset and arrangement contracts.
 
