@@ -12,6 +12,7 @@ export const GUITAR_STRUM_MIN_DISTANCE = 0.028;
 export const GUITAR_PLUCK_MIN_DISTANCE = 0.02;
 export const GUITAR_GESTURE_MAX_ELAPSED = 0.25;
 export const GUITAR_STRING_SPACING = 0.018;
+export const GUITAR_GESTURE_REARM_DISTANCE = 0.012;
 
 function gestureVelocity(distance: number, elapsed: number): number {
   const speed = distance / elapsed;
@@ -78,6 +79,7 @@ export function detectGuitarSpatialGesture(
 export class GuitarSpatialGestureTracker {
   private origin?: GuitarGesturePoint;
   private originTime = 0;
+  private awaitingReturn?: { readonly endpoint: GuitarGesturePoint; readonly direction: GuitarGesturePoint };
 
   update(current: GuitarGesturePoint, timeSeconds: number): GuitarSpatialGesture | undefined {
     if (
@@ -85,6 +87,20 @@ export class GuitarSpatialGestureTracker {
       !Number.isFinite(current.z) || !Number.isFinite(timeSeconds)
     ) {
       this.reset();
+      return undefined;
+    }
+
+    if (this.awaitingReturn) {
+      const { endpoint, direction } = this.awaitingReturn;
+      const returnedDistance =
+        (current.x - endpoint.x) * direction.x +
+        (current.y - endpoint.y) * direction.y +
+        (current.z - endpoint.z) * direction.z;
+      if (returnedDistance <= -GUITAR_GESTURE_REARM_DISTANCE) {
+        this.awaitingReturn = undefined;
+        this.origin = { x: current.x, y: current.y, z: current.z };
+        this.originTime = timeSeconds;
+      }
       return undefined;
     }
 
@@ -102,12 +118,24 @@ export class GuitarSpatialGestureTracker {
     }
 
     const gesture = detectGuitarSpatialGesture(this.origin, current, elapsed);
-    if (gesture) this.reset();
+    if (gesture) {
+      const dx = current.x - this.origin.x;
+      const dy = current.y - this.origin.y;
+      const dz = current.z - this.origin.z;
+      const distance = Math.hypot(dx, dy, dz);
+      this.awaitingReturn = {
+        endpoint: { x: current.x, y: current.y, z: current.z },
+        direction: { x: dx / distance, y: dy / distance, z: dz / distance },
+      };
+      this.origin = undefined;
+      this.originTime = 0;
+    }
     return gesture;
   }
 
   reset(): void {
     this.origin = undefined;
     this.originTime = 0;
+    this.awaitingReturn = undefined;
   }
 }

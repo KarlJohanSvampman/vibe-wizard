@@ -86,3 +86,31 @@ describe('VR guitar spatial gesture tracking across XR frames', () => {
     expect(tracker.update({ x: 0.1, y: 0.2, z: 0.1 }, 3.4)).toBeUndefined();
   });
 });
+
+
+describe('VR guitar gesture re-arming', () => {
+  it('does not retrigger during one continuous sweep in the same direction', () => {
+    const tracker = new GuitarSpatialGestureTracker();
+    tracker.update({ x: -0.08, y: 0.2, z: 0.1 }, 4);
+    expect(tracker.update({ x: -0.04, y: 0.2, z: 0.1 }, 4.04)).toMatchObject({ type: 'strum' });
+    expect(tracker.update({ x: 0, y: 0.2, z: 0.1 }, 4.08)).toBeUndefined();
+    expect(tracker.update({ x: 0.04, y: 0.2, z: 0.1 }, 4.12)).toBeUndefined();
+  });
+
+  it('re-arms after the hand moves back, allowing the next deliberate stroke', () => {
+    const tracker = new GuitarSpatialGestureTracker();
+    tracker.update({ x: -0.08, y: 0.2, z: 0.1 }, 5);
+    expect(tracker.update({ x: -0.04, y: 0.2, z: 0.1 }, 5.04)).toMatchObject({ type: 'strum', direction: 'down' });
+    expect(tracker.update({ x: -0.06, y: 0.2, z: 0.1 }, 5.06)).toBeUndefined();
+    expect(tracker.update({ x: -0.02, y: 0.2, z: 0.1 }, 5.10)).toMatchObject({ type: 'strum', direction: 'down' });
+  });
+
+  it('clears the re-arm lock when tracking is explicitly reset', () => {
+    const tracker = new GuitarSpatialGestureTracker();
+    tracker.update({ x: -0.08, y: 0.2, z: 0.1 }, 6);
+    tracker.update({ x: -0.04, y: 0.2, z: 0.1 }, 6.04);
+    tracker.reset();
+    expect(tracker.update({ x: 0, y: 0.2, z: 0.1 }, 6.1)).toBeUndefined();
+    expect(tracker.update({ x: 0.04, y: 0.2, z: 0.1 }, 6.14)).toMatchObject({ type: 'strum' });
+  });
+});
