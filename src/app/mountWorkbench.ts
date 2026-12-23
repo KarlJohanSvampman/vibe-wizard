@@ -2845,13 +2845,21 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       mappedZones.forEach((zone, index) => {
         const low = zone.lowNote ?? 0, high = zone.highNote ?? 127;
         const lowVelocity = zone.lowVelocity ?? 1, highVelocity = zone.highVelocity ?? 127;
-        const rect = document.createElement('div');
+        const rect = document.createElement('button');
+        rect.type = 'button';
         rect.className = 'sampler-zone-map-zone' + (index === selectedSamplerZoneIndex ? ' is-selected' : '');
         rect.style.left = (low / 128 * 100) + '%';
         rect.style.width = ((high - low + 1) / 128 * 100) + '%';
         rect.style.top = ((127 - highVelocity) / 127 * 100) + '%';
         rect.style.height = ((highVelocity - lowVelocity + 1) / 127 * 100) + '%';
-        rect.setAttribute('aria-label', 'Zone ' + (index + 1) + ', MIDI keys ' + low + ' to ' + high + ', velocity ' + lowVelocity + ' to ' + highVelocity + ', root ' + zone.rootNote);
+        rect.setAttribute('aria-label', 'Select zone ' + (index + 1) + ', MIDI keys ' + low + ' to ' + high + ', velocity ' + lowVelocity + ' to ' + highVelocity + ', root ' + zone.rootNote);
+        rect.setAttribute('aria-pressed', String(index === selectedSamplerZoneIndex));
+        rect.title = 'Zone ' + (index + 1) + ' · keys ' + low + '–' + high + ' · velocity ' + lowVelocity + '–' + highVelocity;
+        rect.addEventListener('click', () => {
+          if (selectedSamplerZoneIndex === index) return;
+          selectedSamplerZoneIndex = index;
+          updateProjectUi();
+        });
         const label = document.createElement('span');
         label.className = 'sampler-zone-map-zone-label';
         label.textContent = 'Z' + (index + 1);
