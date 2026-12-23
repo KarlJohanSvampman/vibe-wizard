@@ -557,7 +557,8 @@ export class AudioEngine implements RackModule {
         envelope.gain.setValueAtTime(amplitude, fadeStart);
         envelope.gain.linearRampToValueAtTime(0.0001, startTime + playbackSeconds);
       }
-      if (settings.loopEnabled && settings.playbackMode === 'gate') {
+      if (settings.playbackMode === 'gate' &&
+          ((zoneLoopStart !== undefined && zoneLoopEnd !== undefined) || settings.loopEnabled)) {
         sample.loop = true;
         sample.loopStart = zoneLoopStart ?? clamp(settings.loopStart, settings.startPosition, settings.endPosition) * duration;
         sample.loopEnd = zoneLoopEnd ?? clamp(settings.loopEnd, settings.loopStart + 0.001, settings.endPosition) * duration;
