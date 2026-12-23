@@ -2860,6 +2860,56 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           selectedSamplerZoneIndex = index;
           updateProjectUi();
         });
+        if (index === selectedSamplerZoneIndex) {
+          let dragEdge: 'left' | 'right' | 'top' | 'bottom' | undefined;
+          const addBoundaryHandle = (edge: 'left' | 'right' | 'top' | 'bottom') => {
+            const handle = document.createElement('span');
+            handle.className = 'sampler-zone-map-handle is-' + edge;
+            handle.setAttribute('aria-hidden', 'true');
+            handle.addEventListener('pointerdown', event => {
+              event.preventDefault();
+              event.stopPropagation();
+              dragEdge = edge;
+              rect.setPointerCapture(event.pointerId);
+              rect.classList.add('is-dragging');
+            });
+            rect.append(handle);
+          };
+          addBoundaryHandle('left');
+          addBoundaryHandle('right');
+          addBoundaryHandle('top');
+          addBoundaryHandle('bottom');
+          rect.addEventListener('pointermove', event => {
+            if (!dragEdge || !rect.hasPointerCapture(event.pointerId)) return;
+            const bounds = plot.getBoundingClientRect();
+            const key = Math.max(0, Math.min(127, Math.round((event.clientX - bounds.left) / bounds.width * 128)));
+            const velocity = Math.max(1, Math.min(127, Math.round(127 - (event.clientY - bounds.top) / bounds.height * 127)));
+            let nextLow = Number(samplerEditLow.value), nextHigh = Number(samplerEditHigh.value);
+            let nextLowVelocity = Number(samplerEditLowVelocity.value), nextHighVelocity = Number(samplerEditHighVelocity.value);
+            if (dragEdge === 'left') nextLow = Math.min(key, nextHigh, Number(samplerEditRoot.value));
+            if (dragEdge === 'right') nextHigh = Math.max(key, nextLow, Number(samplerEditRoot.value));
+            if (dragEdge === 'bottom') nextLowVelocity = Math.min(velocity, nextHighVelocity);
+            if (dragEdge === 'top') nextHighVelocity = Math.max(velocity, nextLowVelocity);
+            samplerEditLow.value = String(nextLow);
+            samplerEditHigh.value = String(nextHigh);
+            samplerEditLowVelocity.value = String(nextLowVelocity);
+            samplerEditHighVelocity.value = String(nextHighVelocity);
+            rect.style.left = (nextLow / 128 * 100) + '%';
+            rect.style.width = ((nextHigh - nextLow + 1) / 128 * 100) + '%';
+            rect.style.top = ((127 - nextHighVelocity) / 127 * 100) + '%';
+            rect.style.height = ((nextHighVelocity - nextLowVelocity + 1) / 127 * 100) + '%';
+            rect.setAttribute('aria-label', 'Zone ' + (index + 1) + ', MIDI keys ' + nextLow + ' to ' + nextHigh + ', velocity ' + nextLowVelocity + ' to ' + nextHighVelocity + ', root ' + zone.rootNote);
+          });
+          const finishBoundaryDrag = (event: PointerEvent) => {
+            if (!dragEdge) return;
+            dragEdge = undefined;
+            rect.classList.remove('is-dragging');
+            if (rect.hasPointerCapture(event.pointerId)) rect.releasePointerCapture(event.pointerId);
+            samplerZoneApply.click();
+          };
+          rect.addEventListener('pointerup', finishBoundaryDrag);
+          rect.addEventListener('pointercancel', finishBoundaryDrag);
+        }
         const label = document.createElement('span');
         label.className = 'sampler-zone-map-zone-label';
         label.textContent = 'Z' + (index + 1);
