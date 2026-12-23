@@ -665,7 +665,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '        <label for="sampler-zone-low-velocity"><span>MIN VELOCITY · 1–127</span><input id="sampler-zone-low-velocity" type="number" min="1" max="127" step="1" value="1" /></label>',
     '        <label for="sampler-zone-high-velocity"><span>MAX VELOCITY · 1–127</span><input id="sampler-zone-high-velocity" type="number" min="1" max="127" step="1" value="127" /></label>',
     '        <p id="sampler-zone-summary" class="sampler-hint">No mapped zones · legacy single-sample projects are supported.</p>',
-    '        <div id="sampler-zone-map" class="sampler-zone-map" role="group" aria-label="Sampler key range map"></div>',
+    '        <div id="sampler-zone-map" class="sampler-zone-map" role="group" aria-label="Sampler key and velocity zone map"></div>',
     '        <div class="sampler-zone-editor"><label for="sampler-zone-select"><span>EDIT MAPPED ZONE</span><select id="sampler-zone-select"><option value="">No zones</option></select></label>',
     '          <label for="sampler-edit-root"><span>ROOT NOTE · MIDI</span><input id="sampler-edit-root" type="number" min="0" max="127" step="1" value="60" /></label>',
     '          <label for="sampler-edit-low"><span>LOW KEY · MIDI</span><input id="sampler-edit-low" type="number" min="0" max="127" step="1" value="0" /></label>',
@@ -2821,38 +2821,56 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       : zoneSummary;
     samplerZoneMap.replaceChildren();
     if (mappedZones.length) {
-      const ruler = document.createElement('div');
-      ruler.className = 'sampler-zone-map-ruler';
+      const chart = document.createElement('div');
+      chart.className = 'sampler-zone-map-chart';
+      const keyRuler = document.createElement('div');
+      keyRuler.className = 'sampler-zone-map-ruler';
       for (const mark of [0, 24, 48, 72, 96, 120, 127]) {
         const tick = document.createElement('span');
         tick.textContent = String(mark);
         tick.style.left = (mark / 127 * 100) + '%';
-        ruler.append(tick);
+        keyRuler.append(tick);
       }
-      samplerZoneMap.append(ruler);
+      const velocityAxis = document.createElement('div');
+      velocityAxis.className = 'sampler-zone-map-velocity-axis';
+      for (const mark of [127, 96, 64, 32, 1]) {
+        const tick = document.createElement('span');
+        tick.textContent = String(mark);
+        tick.style.top = ((127 - mark) / 127 * 100) + '%';
+        velocityAxis.append(tick);
+      }
+      const plot = document.createElement('div');
+      plot.className = 'sampler-zone-map-plot';
+      plot.setAttribute('aria-label', 'Horizontal axis is MIDI key 0 to 127; vertical axis is velocity 1 to 127.');
       mappedZones.forEach((zone, index) => {
-        const lane = document.createElement('div');
-        lane.className = 'sampler-zone-map-lane' + (index === selectedSamplerZoneIndex ? ' is-selected' : '');
-        const label = document.createElement('span');
-        label.className = 'sampler-zone-map-label';
-        label.textContent = 'Z' + (index + 1);
-        const range = document.createElement('div');
-        range.className = 'sampler-zone-map-range';
         const low = zone.lowNote ?? 0, high = zone.highNote ?? 127;
-        range.style.left = (low / 128 * 100) + '%';
-        range.style.width = ((high - low + 1) / 128 * 100) + '%';
-        range.setAttribute('aria-label', 'Zone ' + (index + 1) + ', MIDI keys ' + low + ' to ' + high + ', root ' + zone.rootNote);
+        const lowVelocity = zone.lowVelocity ?? 1, highVelocity = zone.highVelocity ?? 127;
+        const rect = document.createElement('div');
+        rect.className = 'sampler-zone-map-zone' + (index === selectedSamplerZoneIndex ? ' is-selected' : '');
+        rect.style.left = (low / 128 * 100) + '%';
+        rect.style.width = ((high - low + 1) / 128 * 100) + '%';
+        rect.style.top = ((127 - highVelocity) / 127 * 100) + '%';
+        rect.style.height = ((highVelocity - lowVelocity + 1) / 127 * 100) + '%';
+        rect.setAttribute('aria-label', 'Zone ' + (index + 1) + ', MIDI keys ' + low + ' to ' + high + ', velocity ' + lowVelocity + ' to ' + highVelocity + ', root ' + zone.rootNote);
+        const label = document.createElement('span');
+        label.className = 'sampler-zone-map-zone-label';
+        label.textContent = 'Z' + (index + 1);
         const root = document.createElement('span');
         root.className = 'sampler-zone-map-root';
-        root.style.left = ((zone.rootNote - low) / Math.max(1, high - low + 1) * 100) + '%';
-        range.append(root);
-        lane.append(label, range);
-        samplerZoneMap.append(lane);
+        root.style.left = ((zone.rootNote - low + 0.5) / (high - low + 1) * 100) + '%';
+        rect.append(label, root);
+        plot.append(rect);
       });
+      chart.append(keyRuler, velocityAxis, plot);
+      samplerZoneMap.append(chart);
+      const caption = document.createElement('p');
+      caption.className = 'sampler-zone-map-caption';
+      caption.textContent = 'MIDI key →   ·   Velocity 1 (bottom) to 127 (top)   ·   White line marks each zone root note';
+      samplerZoneMap.append(caption);
     } else {
       const empty = document.createElement('p');
       empty.className = 'sampler-hint';
-      empty.textContent = 'Import mapped samples to see their key ranges.';
+      empty.textContent = 'Import mapped samples to see their key and velocity ranges.';
       samplerZoneMap.append(empty);
     }
     if (selectedSamplerZoneIndex >= mappedZones.length) selectedSamplerZoneIndex = Math.max(0, mappedZones.length - 1);
