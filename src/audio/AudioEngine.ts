@@ -84,6 +84,7 @@ export class AudioEngine implements RackModule {
     attackSeconds: 0.008, decaySeconds: 0.12, sustainLevel: 0.8, releaseSeconds: 0.14,
   };
   private readonly auditionNoteId = '__sampler-audition__';
+  private auditionZoneSelection: { rootNote: number; index: number } | undefined;
   private noiseBuffer: AudioBuffer | undefined;
   private disposed = false;
 
@@ -263,6 +264,19 @@ export class AudioEngine implements RackModule {
     this.clearSample();
     this.samplerSampleBuffers.clear(); this.samplerRoundRobinCounters.clear();
     this.sampleBuffer = await context.decodeAudioData(data.slice(0));
+  }
+
+  /** Preview one exact mapped zone without advancing its round-robin group. */
+  auditionSampleZone(rootNote: number, indexWithinRoot: number): void {
+    if (this.instrumentType !== 'sampler' || !this.masterGain) return;
+    const zones = this.samplerSampleBuffers.get(rootNote);
+    if (!zones || !zones[indexWithinRoot]) return;
+    this.stopAudition();
+    this.auditionZoneSelection = { rootNote, index: indexWithinRoot };
+    this.noteOn({
+      kind: 'note-on', sourceId: this.id, noteId: this.auditionNoteId,
+      pitch: clamp(rootNote, 0, 127), velocity: 0.85, timestamp: performance.now() / 1000,
+    });
   }
 
   /** Audition without creating a sequencer or recorder event. */
@@ -500,18 +514,31 @@ export class AudioEngine implements RackModule {
       let buffer = this.sampleBuffer; let rootNote = settings.rootNote;
       let zoneLoopStart: number | undefined, zoneLoopEnd: number | undefined;
       if (this.samplerSampleBuffers.size > 0) {
-        const nearest = selectSampleRoot(this.samplerSampleBuffers.entries(), pitch);
-        if (nearest) {
-          rootNote = nearest[0];
-          const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
-          const matching = nearest[1].filter(zone => velocityMidi >= zone.lowVelocity && velocityMidi <= zone.highVelocity);
-          const candidates = matching.length ? matching : [...nearest[1]].sort((a, b) => Math.abs((a.lowVelocity + a.highVelocity) / 2 - velocityMidi) - Math.abs((b.lowVelocity + b.highVelocity) / 2 - velocityMidi));
-          const group = candidates[0]?.roundRobinGroup ?? 'sampler-' + rootNote + '-v' + candidates[0]?.lowVelocity;
-          const grouped = candidates.filter(zone => (zone.roundRobinGroup ?? group) === group);
-          const index = this.samplerRoundRobinCounters.get(group) ?? 0;
-          const chosen = grouped[index % grouped.length] ?? candidates[0];
-          if (grouped.length > 1) this.samplerRoundRobinCounters.set(group, index + 1);
-          buffer = chosen?.buffer; zoneLoopStart = chosen?.loopStart; zoneLoopEnd = chosen?.loopEnd;
+        const auditionSelection = event.noteId === this.auditionNoteId ? this.auditionZoneSelection : undefined;
+        if (auditionSelection) {
+          const selectedZones = this.samplerSampleBuffers.get(auditionSelection.rootNote);
+          const chosen = selectedZones?.[auditionSelection.index];
+          this.auditionZoneSelection = undefined;
+          if (chosen) {
+            rootNote = auditionSelection.rootNote;
+            buffer = chosen.buffer;
+            zoneLoopStart = chosen.loopStart;
+            zoneLoopEnd = chosen.loopEnd;
+          }
+        } else {
+          const nearest = selectSampleRoot(this.samplerSampleBuffers.entries(), pitch);
+          if (nearest) {
+            rootNote = nearest[0];
+            const velocityMidi = Math.max(1, Math.min(127, Math.round(velocity * 127)));
+            const matching = nearest[1].filter(zone => velocityMidi >= zone.lowVelocity && velocityMidi <= zone.highVelocity);
+            const candidates = matching.length ? matching : [...nearest[1]].sort((a, b) => Math.abs((a.lowVelocity + a.highVelocity) / 2 - velocityMidi) - Math.abs((b.lowVelocity + b.highVelocity) / 2 - velocityMidi));
+            const group = candidates[0]?.roundRobinGroup ?? 'sampler-' + rootNote + '-v' + candidates[0]?.lowVelocity;
+            const grouped = candidates.filter(zone => (zone.roundRobinGroup ?? group) === group);
+            const index = this.samplerRoundRobinCounters.get(group) ?? 0;
+            const chosen = grouped[index % grouped.length] ?? candidates[0];
+            if (grouped.length > 1) this.samplerRoundRobinCounters.set(group, index + 1);
+            buffer = chosen?.buffer; zoneLoopStart = chosen?.loopStart; zoneLoopEnd = chosen?.loopEnd;
+          }
         }
       }
       if (!buffer) { addOscillator('triangle', 1); } else {
