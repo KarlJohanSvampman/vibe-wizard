@@ -1569,3 +1569,62 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 }
 .instrument-library-sample.is-missing span { color: #e4bd8c; }
 .instrument-library-sample .transport-button:disabled { opacity: .42; cursor: not-allowed; }
+
+
+/* Sampler key-range overview */
+.sampler-zone-map {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.55rem 0.65rem 0.7rem;
+  border: 1px solid rgba(184, 155, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(15, 13, 24, 0.55);
+  overflow: hidden;
+}
+.sampler-zone-map-ruler {
+  position: relative;
+  height: 1.15rem;
+  margin-left: 2.1rem;
+  border-bottom: 1px solid rgba(190, 172, 222, 0.22);
+}
+.sampler-zone-map-ruler span {
+  position: absolute;
+  bottom: 0.12rem;
+  transform: translateX(-50%);
+  color: #a9a0ba;
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+.sampler-zone-map-lane {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.1rem;
+}
+.sampler-zone-map-label {
+  color: #a9a0ba;
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+.sampler-zone-map-range {
+  position: relative;
+  height: 0.8rem;
+  min-width: 1px;
+  border-radius: 4px;
+  background: rgba(170, 143, 226, 0.38);
+  border: 1px solid rgba(190, 172, 222, 0.36);
+}
+.sampler-zone-map-lane.is-selected .sampler-zone-map-range {
+  background: rgba(177, 144, 255, 0.72);
+  border-color: rgba(225, 210, 255, 0.9);
+}
+.sampler-zone-map-root {
+  position: absolute;
+  top: -0.16rem;
+  width: 2px;
+  height: 1.1rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(20, 16, 30, 0.8);
+}
