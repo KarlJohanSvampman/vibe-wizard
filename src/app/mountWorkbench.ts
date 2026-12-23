@@ -675,7 +675,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '          <label class="loop-toggle" for="sampler-edit-loop"><input id="sampler-edit-loop" type="checkbox" /> <span>Enable this zone loop</span></label>',
     '          <label for="sampler-edit-loop-start"><span>ZONE LOOP START · SECONDS</span><input id="sampler-edit-loop-start" type="number" min="0" step="0.001" value="0" /></label>',
     '          <label for="sampler-edit-loop-end"><span>ZONE LOOP END · SECONDS</span><input id="sampler-edit-loop-end" type="number" min="0.001" step="0.001" value="1" /></label>',
-    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
+    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
     '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
     '        <label for="sampler-attack"><span>Attack · seconds</span><input id="sampler-attack" type="number" min="0.001" max="2" step="0.001" value="0.008" /></label>',
@@ -1527,6 +1527,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerEditLoopStart = get<HTMLInputElement>('#sampler-edit-loop-start');
   const samplerEditLoopEnd = get<HTMLInputElement>('#sampler-edit-loop-end');
   const samplerZoneApply = get<HTMLButtonElement>('#sampler-zone-apply');
+  const samplerZonePreview = get<HTMLButtonElement>('#sampler-zone-preview');
   const samplerZoneDelete = get<HTMLButtonElement>('#sampler-zone-delete');
   const samplerZoneEditStatus = get<HTMLElement>('#sampler-zone-edit-status');
   let selectedSamplerZoneIndex = 0;
@@ -2839,6 +2840,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerEditLoop.disabled = !selectedZone || recorder.isRecording;
     samplerEditLoopStart.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
     samplerEditLoopEnd.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
+    samplerZonePreview.disabled = !selectedZone || !audioReady || recorder.isRecording || anyTransportPlaying();
     for (const control of [samplerEditRoot, samplerEditLow, samplerEditHigh, samplerEditLowVelocity, samplerEditHighVelocity, samplerEditRoundRobin, samplerZoneApply, samplerZoneDelete]) control.disabled = !selectedZone || recorder.isRecording;
     samplerZoneRootInput.value = String(selectedTrack?.samplerSettings?.rootNote ?? DEFAULT_SAMPLER_SETTINGS.rootNote);
     samplerResources?.instrument.setSamplerSettings(samplerSettings);
@@ -4169,6 +4171,18 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not update zone.';
       updateProjectUi();
     });
+  });
+  samplerZonePreview.addEventListener('click', () => {
+    const track = activeTrack(), zone = track?.samplerSampleZones?.[selectedSamplerZoneIndex];
+    const resources = track ? resourceFor(track.id) : undefined;
+    if (!audioReady || !zone || !resources) {
+      samplerZoneEditStatus.textContent = 'Enable audio and select a mapped zone before previewing.';
+      return;
+    }
+    const zonesWithSameRoot = (track?.samplerSampleZones ?? []).filter(item => item.rootNote === zone.rootNote);
+    const indexWithinRoot = zonesWithSameRoot.indexOf(zone);
+    resources.instrument.auditionSampleZone(zone.rootNote, indexWithinRoot);
+    samplerZoneEditStatus.textContent = 'Previewing zone ' + (selectedSamplerZoneIndex + 1) + ' at its root note.';
   });
   samplerZoneDelete.addEventListener('click', () => {
     const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
