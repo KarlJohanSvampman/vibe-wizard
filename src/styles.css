@@ -1629,13 +1629,23 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
 }
 .sampler-zone-map-zone {
   position: absolute;
+  display: block;
   box-sizing: border-box;
   min-width: 1px;
   min-height: 1px;
+  margin: 0;
+  padding: 0;
   border: 1px solid rgba(190, 172, 222, 0.58);
+  border-radius: 0;
+  color: inherit;
   background: rgba(170, 143, 226, 0.3);
   overflow: hidden;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
 }
+.sampler-zone-map-zone:hover { filter: brightness(1.3); }
+.sampler-zone-map-zone:focus-visible { z-index: 3; outline: 2px solid #fff; outline-offset: -2px; }
 .sampler-zone-map-zone.is-selected {
   z-index: 1;
   border: 2px solid rgba(245, 226, 255, 0.98);
