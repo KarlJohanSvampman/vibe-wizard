@@ -665,6 +665,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '        <label for="sampler-zone-low-velocity"><span>MIN VELOCITY · 1–127</span><input id="sampler-zone-low-velocity" type="number" min="1" max="127" step="1" value="1" /></label>',
     '        <label for="sampler-zone-high-velocity"><span>MAX VELOCITY · 1–127</span><input id="sampler-zone-high-velocity" type="number" min="1" max="127" step="1" value="127" /></label>',
     '        <p id="sampler-zone-summary" class="sampler-hint">No mapped zones · legacy single-sample projects are supported.</p>',
+    '        <div id="sampler-zone-map" class="sampler-zone-map" role="group" aria-label="Sampler key range map"></div>',
     '        <div class="sampler-zone-editor"><label for="sampler-zone-select"><span>EDIT MAPPED ZONE</span><select id="sampler-zone-select"><option value="">No zones</option></select></label>',
     '          <label for="sampler-edit-root"><span>ROOT NOTE · MIDI</span><input id="sampler-edit-root" type="number" min="0" max="127" step="1" value="60" /></label>',
     '          <label for="sampler-edit-low"><span>LOW KEY · MIDI</span><input id="sampler-edit-low" type="number" min="0" max="127" step="1" value="0" /></label>',
@@ -1516,6 +1517,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerZoneLowVelocityInput = get<HTMLInputElement>('#sampler-zone-low-velocity');
   const samplerZoneHighVelocityInput = get<HTMLInputElement>('#sampler-zone-high-velocity');
   const samplerZoneSummary = get<HTMLElement>('#sampler-zone-summary');
+  const samplerZoneMap = get<HTMLElement>('#sampler-zone-map');
   const samplerZoneSelect = get<HTMLSelectElement>('#sampler-zone-select');
   const samplerEditRoot = get<HTMLInputElement>('#sampler-edit-root');
   const samplerEditLow = get<HTMLInputElement>('#sampler-edit-low');
@@ -2817,6 +2819,42 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerZoneSummary.textContent = zoneOverlaps.length
       ? zoneSummary + ' · ⚠ ' + zoneOverlaps.length + ' overlapping mapping pair(s): ' + zoneOverlaps.slice(0, 3).map(overlap => 'zones ' + (overlap.firstIndex + 1) + '/' + (overlap.secondIndex + 1) + ' keys ' + overlap.keyRange[0] + '–' + overlap.keyRange[1] + ', vel ' + overlap.velocityRange[0] + '–' + overlap.velocityRange[1]).join(' · ') + (zoneOverlaps.length > 3 ? ' · +' + (zoneOverlaps.length - 3) + ' more' : '')
       : zoneSummary;
+    samplerZoneMap.replaceChildren();
+    if (mappedZones.length) {
+      const ruler = document.createElement('div');
+      ruler.className = 'sampler-zone-map-ruler';
+      for (const mark of [0, 24, 48, 72, 96, 120, 127]) {
+        const tick = document.createElement('span');
+        tick.textContent = String(mark);
+        tick.style.left = (mark / 127 * 100) + '%';
+        ruler.append(tick);
+      }
+      samplerZoneMap.append(ruler);
+      mappedZones.forEach((zone, index) => {
+        const lane = document.createElement('div');
+        lane.className = 'sampler-zone-map-lane' + (index === selectedSamplerZoneIndex ? ' is-selected' : '');
+        const label = document.createElement('span');
+        label.className = 'sampler-zone-map-label';
+        label.textContent = 'Z' + (index + 1);
+        const range = document.createElement('div');
+        range.className = 'sampler-zone-map-range';
+        const low = zone.lowNote ?? 0, high = zone.highNote ?? 127;
+        range.style.left = (low / 128 * 100) + '%';
+        range.style.width = ((high - low + 1) / 128 * 100) + '%';
+        range.setAttribute('aria-label', 'Zone ' + (index + 1) + ', MIDI keys ' + low + ' to ' + high + ', root ' + zone.rootNote);
+        const root = document.createElement('span');
+        root.className = 'sampler-zone-map-root';
+        root.style.left = ((zone.rootNote - low) / Math.max(1, high - low + 1) * 100) + '%';
+        range.append(root);
+        lane.append(label, range);
+        samplerZoneMap.append(lane);
+      });
+    } else {
+      const empty = document.createElement('p');
+      empty.className = 'sampler-hint';
+      empty.textContent = 'Import mapped samples to see their key ranges.';
+      samplerZoneMap.append(empty);
+    }
     if (selectedSamplerZoneIndex >= mappedZones.length) selectedSamplerZoneIndex = Math.max(0, mappedZones.length - 1);
     samplerZoneSelect.replaceChildren();
     mappedZones.forEach((zone, index) => {
