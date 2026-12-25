@@ -14,7 +14,7 @@ describe('parseMidiNoteFromSampleName', () => {
 
   it('rejects MIDI notes outside the supported range', () => {
     expect(parseMidiNoteFromSampleName('sample_C-2.wav')).toBeUndefined();
-    expect(parseMidiNoteFromSampleName('sample_G9.wav')).toBeUndefined();
+    expect(parseMidiNoteFromSampleName('sample_A9.wav')).toBeUndefined();
   });
 });
 
@@ -26,8 +26,8 @@ describe('createAutoMappedSampleZones', () => {
       { assetId: 'mid', name: 'Piano_G3.wav' },
     ])).toEqual([
       { assetId: 'low', rootNote: 48, lowNote: 0, highNote: 51, lowVelocity: 1, highVelocity: 127 },
-      { assetId: 'mid', rootNote: 55, lowNote: 52, highNote: 65, lowVelocity: 1, highVelocity: 127 },
-      { assetId: 'high', rootNote: 72, lowNote: 66, highNote: 127, lowVelocity: 1, highVelocity: 127 },
+      { assetId: 'mid', rootNote: 55, lowNote: 52, highNote: 63, lowVelocity: 1, highVelocity: 127 },
+      { assetId: 'high', rootNote: 72, lowNote: 64, highNote: 127, lowVelocity: 1, highVelocity: 127 },
     ]);
   });
 
