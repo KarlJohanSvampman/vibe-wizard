@@ -660,7 +660,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '      <label class="control-row" for="sampler-loop-end"><span><strong>Loop end</strong><small id="sampler-loop-end-time">100%</small></span><input id="sampler-loop-end" type="range" min="0.001" max="1" step="0.001" value="1" /></label>',
     '      <label for="sampler-root-note"><span>ROOT NOTE · MIDI</span><input id="sampler-root-note" type="number" min="0" max="127" step="1" value="60" /></label>',
     '      <div class="sampler-zone-mapping"><p class="eyebrow">MULTISAMPLE ZONE MAPPING</p><p class="sampler-hint">Each imported sample becomes a zone. Set its root note and playable key range before importing.</p>',
-    '        <div class="sampler-batch-import"><label for="sampler-batch-files"><span>IMPORT NOTE-LABELLED SET · MULTIPLE FILES</span><input id="sampler-batch-files" type="file" accept="audio/*" multiple /></label><button class="transport-button" id="sampler-batch-import" type="button" disabled>Prepare auto-map preview</button><p class="sampler-hint">Name files with a note such as Piano_C3.wav, Piano_F#3.wav or Bass_Bb2.wav. Review detected roots and key ranges before replacing the current map.</p><div id="sampler-batch-preview" class="sampler-hint" hidden></div><div class="sampler-batch-actions"><button class="transport-button" id="sampler-batch-confirm" type="button" disabled hidden>Confirm & replace zone map</button><button class="transport-button" id="sampler-batch-cancel" type="button" hidden>Cancel preview</button></div></div>',
+    '        <div class="sampler-batch-import"><label for="sampler-batch-files"><span>IMPORT NOTE-LABELLED SET · MULTIPLE FILES</span><input id="sampler-batch-files" type="file" accept="audio/*" multiple /></label><button class="transport-button" id="sampler-batch-import" type="button" disabled>Prepare auto-map preview</button><p class="sampler-hint">Name files with a note such as Piano_C3.wav, Piano_F#3.wav or Bass_Bb2.wav. Review detected roots and key ranges before replacing the current map.</p><label for="sampler-library-batch"><span>OR BUILD FROM EXISTING LOCAL LIBRARY SAMPLES</span><select id="sampler-library-batch" multiple size="5"><option value="">Focus to load your sample library…</option></select></label><button class="transport-button" id="sampler-library-batch-prepare" type="button" disabled>Preview selected library samples</button><div id="sampler-batch-preview" class="sampler-hint" hidden></div><div class="sampler-batch-actions"><button class="transport-button" id="sampler-batch-confirm" type="button" disabled hidden>Confirm & replace zone map</button><button class="transport-button" id="sampler-batch-cancel" type="button" hidden>Cancel preview</button></div></div>',
     '        <label for="sampler-zone-root"><span>NEW ZONE ROOT · MIDI</span><input id="sampler-zone-root" type="number" min="0" max="127" step="1" value="60" /></label>',
     '        <label for="sampler-zone-low"><span>LOW KEY · MIDI</span><input id="sampler-zone-low" type="number" min="0" max="127" step="1" value="0" /></label>',
     '        <label for="sampler-zone-high"><span>HIGH KEY · MIDI</span><input id="sampler-zone-high" type="number" min="0" max="127" step="1" value="127" /></label>',
@@ -1519,6 +1519,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerBatchPreview = get<HTMLElement>('#sampler-batch-preview')!;
   const samplerBatchConfirmButton = get<HTMLButtonElement>('#sampler-batch-confirm')!;
   const samplerBatchCancelButton = get<HTMLButtonElement>('#sampler-batch-cancel')!;
+  const samplerLibraryBatchSelect = get<HTMLSelectElement>('#sampler-library-batch')!;
+  const samplerLibraryBatchPrepare = get<HTMLButtonElement>('#sampler-library-batch-prepare')!;
   let pendingSamplerBatch: { trackId: string; zones: NonNullable<ProjectTrack['samplerSampleZones']>; names: string[] } | undefined;
   const samplerZoneRootInput = get<HTMLInputElement>('#sampler-zone-root')!;
   const samplerZoneLowInput = get<HTMLInputElement>('#sampler-zone-low')!;
@@ -2974,6 +2976,8 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerBatchFilesInput.disabled = selectedTrack?.instrumentType !== 'sampler' || recorder.isRecording || anyTransportPlaying();
     samplerBatchImportButton.disabled = !samplerBatchFilesInput.files?.length || selectedTrack?.instrumentType !== 'sampler' || recorder.isRecording || anyTransportPlaying();
     samplerBatchConfirmButton.disabled = !pendingSamplerBatch || selectedTrack?.id !== pendingSamplerBatch.trackId || recorder.isRecording || anyTransportPlaying();
+    samplerLibraryBatchSelect.disabled = selectedTrack?.instrumentType !== 'sampler' || recorder.isRecording || anyTransportPlaying();
+    samplerLibraryBatchPrepare.disabled = samplerLibraryBatchSelect.selectedOptions.length === 0 || selectedTrack?.instrumentType !== 'sampler' || recorder.isRecording || anyTransportPlaying();
     samplerZonePreview.disabled = !selectedZone || !audioReady || recorder.isRecording || anyTransportPlaying();
     samplerZoneAssignAsset.disabled = !selectedZone || !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
     samplerZoneAssetSelect.disabled = !selectedZone || recorder.isRecording || anyTransportPlaying();
@@ -4261,6 +4265,67 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerBatchConfirmButton.hidden = true;
     samplerBatchCancelButton.hidden = true;
     samplerBatchImportButton.disabled = !samplerBatchFilesInput.files?.length || recorder.isRecording || anyTransportPlaying();
+  });
+
+  samplerLibraryBatchSelect.addEventListener('focus', () => {
+    const selectedIds = new Set(Array.from(samplerLibraryBatchSelect.selectedOptions, option => option.value));
+    void sampleAssets.list().then(assets => {
+      samplerLibraryBatchSelect.replaceChildren();
+      for (const asset of assets.sort((a, b) => a.name.localeCompare(b.name))) {
+        const option = document.createElement('option');
+        option.value = asset.id;
+        option.textContent = asset.name;
+        option.selected = selectedIds.has(asset.id);
+        samplerLibraryBatchSelect.append(option);
+      }
+      samplerLibraryBatchPrepare.disabled = samplerLibraryBatchSelect.selectedOptions.length === 0 || recorder.isRecording || anyTransportPlaying();
+      if (assets.length === 0) {
+        const empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = 'No samples in the local library';
+        samplerLibraryBatchSelect.append(empty);
+      }
+    }).catch(error => {
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not list local audio samples.';
+    });
+  });
+  samplerLibraryBatchSelect.addEventListener('change', () => {
+    samplerLibraryBatchPrepare.disabled = samplerLibraryBatchSelect.selectedOptions.length === 0 || recorder.isRecording || anyTransportPlaying();
+  });
+  samplerLibraryBatchPrepare.addEventListener('click', () => {
+    const track = activeTrack();
+    const assetIds = Array.from(samplerLibraryBatchSelect.selectedOptions, option => option.value).filter(Boolean);
+    if (!track || track.instrumentType !== 'sampler' || assetIds.length === 0 || recorder.isRecording || anyTransportPlaying()) return;
+    samplerLibraryBatchPrepare.disabled = true;
+    void (async () => {
+      const assets = await Promise.all(assetIds.map(async id => {
+        const asset = await sampleAssets.load(id);
+        if (!asset) throw new Error('A selected library sample is no longer available.');
+        return asset;
+      }));
+      const zones = createAutoMappedSampleZones(assets.map(asset => ({ assetId: asset.id, name: asset.name })));
+      pendingSamplerBatch = { trackId: track.id, zones, names: assets.map(asset => asset.name) };
+      samplerBatchPreview.replaceChildren();
+      const heading = document.createElement('strong');
+      heading.textContent = zones.length + ' existing library samples · full velocity range 1–127';
+      samplerBatchPreview.append(heading);
+      const list = document.createElement('ul');
+      for (const zone of zones) {
+        const item = document.createElement('li');
+        item.textContent = assets.find(asset => asset.id === zone.assetId)?.name + ' · root MIDI ' + zone.rootNote + ' · keys ' + zone.lowNote + '–' + zone.highNote;
+        list.append(item);
+      }
+      samplerBatchPreview.append(list);
+      samplerBatchPreview.hidden = false;
+      samplerBatchConfirmButton.hidden = false;
+      samplerBatchCancelButton.hidden = false;
+      samplerBatchConfirmButton.disabled = false;
+      sampleStatus.textContent = 'Library preview ready. No files were duplicated and your current zone map is unchanged.';
+    })().catch(error => {
+      sampleStatus.textContent = error instanceof Error ? 'Library auto-map failed: ' + error.message : 'Library auto-map failed.';
+    }).finally(() => {
+      samplerLibraryBatchPrepare.disabled = samplerLibraryBatchSelect.selectedOptions.length === 0 || recorder.isRecording || anyTransportPlaying();
+    });
   });
 
   samplerZoneSelect.addEventListener('change', () => {
