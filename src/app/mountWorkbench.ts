@@ -676,7 +676,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '          <label class="loop-toggle" for="sampler-edit-loop"><input id="sampler-edit-loop" type="checkbox" /> <span>Enable this zone loop</span></label>',
     '          <label for="sampler-edit-loop-start"><span>ZONE LOOP START · SECONDS</span><input id="sampler-edit-loop-start" type="number" min="0" step="0.001" value="0" /></label>',
     '          <label for="sampler-edit-loop-end"><span>ZONE LOOP END · SECONDS</span><input id="sampler-edit-loop-end" type="number" min="0.001" step="0.001" value="1" /></label>',
-    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-duplicate" type="button">Duplicate zone</button><button class="transport-button" id="sampler-zone-split" type="button">Split velocity layer</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
+    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-duplicate" type="button">Duplicate zone</button><button class="transport-button" id="sampler-zone-split" type="button">Split velocity layer</button><button class="transport-button" id="sampler-zone-key-split" type="button">Split key range</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
     '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
     '        <label for="sampler-attack"><span>Attack · seconds</span><input id="sampler-attack" type="number" min="0.001" max="2" step="0.001" value="0.008" /></label>',
@@ -1532,6 +1532,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerZonePreview = get<HTMLButtonElement>('#sampler-zone-preview')!;
   const samplerZoneDuplicate = get<HTMLButtonElement>('#sampler-zone-duplicate')!;
   const samplerZoneSplit = get<HTMLButtonElement>('#sampler-zone-split')!;
+  const samplerZoneKeySplit = get<HTMLButtonElement>('#sampler-zone-key-split')!;
   const samplerZoneDelete = get<HTMLButtonElement>('#sampler-zone-delete')!;
   const samplerZoneEditStatus = get<HTMLElement>('#sampler-zone-edit-status')!;
   let selectedSamplerZoneIndex = 0;
@@ -2946,6 +2947,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     const selectedZone = mappedZones[selectedSamplerZoneIndex];
     samplerZoneDuplicate.disabled = !selectedZone || recorder.isRecording;
     samplerZoneSplit.disabled = !selectedZone || recorder.isRecording || (selectedZone.highVelocity - selectedZone.lowVelocity < 1);
+    samplerZoneKeySplit.disabled = !selectedZone || recorder.isRecording || ((selectedZone.highNote ?? 127) - (selectedZone.lowNote ?? 0) < 1);
     samplerEditRoot.value = String(selectedZone?.rootNote ?? 60);
     samplerEditLow.value = String(selectedZone?.lowNote ?? 0);
     samplerEditHigh.value = String(selectedZone?.highNote ?? 127);
@@ -4358,6 +4360,43 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       nextZones,
       selectedSamplerZoneIndex + 1,
       'Zone split into velocity ' + lowVelocity + '–' + splitVelocity + ' and ' + (splitVelocity + 1) + '–' + highVelocity + '.',
+    );
+  });
+
+  samplerZoneKeySplit.addEventListener('click', () => {
+    const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
+    const current = zones[selectedSamplerZoneIndex];
+    if (!track || !current) return;
+    const lowNote = current.lowNote ?? 0;
+    const highNote = current.highNote ?? 127;
+    if (highNote - lowNote < 1) {
+      samplerZoneEditStatus.textContent = 'This zone needs at least two MIDI keys to split.';
+      return;
+    }
+    const splitNote = Math.floor((lowNote + highNote) / 2);
+    const lower = {
+      ...current,
+      lowNote,
+      highNote: splitNote,
+      rootNote: Math.max(lowNote, Math.min(splitNote, current.rootNote)),
+    };
+    const upper = {
+      ...current,
+      lowNote: splitNote + 1,
+      highNote,
+      rootNote: Math.max(splitNote + 1, Math.min(highNote, current.rootNote)),
+    };
+    const nextZones: NonNullable<ProjectTrack['samplerSampleZones']> = [
+      ...zones.slice(0, selectedSamplerZoneIndex),
+      lower,
+      upper,
+      ...zones.slice(selectedSamplerZoneIndex + 1),
+    ];
+    replaceSamplerZones(
+      track,
+      nextZones,
+      selectedSamplerZoneIndex + 1,
+      'Zone split into keys ' + lowNote + '–' + splitNote + ' and ' + (splitNote + 1) + '–' + highNote + '. Root notes were adjusted to remain inside each range.',
     );
   });
 
