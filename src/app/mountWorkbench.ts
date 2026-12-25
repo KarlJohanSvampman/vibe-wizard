@@ -676,7 +676,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '          <label class="loop-toggle" for="sampler-edit-loop"><input id="sampler-edit-loop" type="checkbox" /> <span>Enable this zone loop</span></label>',
     '          <label for="sampler-edit-loop-start"><span>ZONE LOOP START · SECONDS</span><input id="sampler-edit-loop-start" type="number" min="0" step="0.001" value="0" /></label>',
     '          <label for="sampler-edit-loop-end"><span>ZONE LOOP END · SECONDS</span><input id="sampler-edit-loop-end" type="number" min="0.001" step="0.001" value="1" /></label>',
-    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
+    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-duplicate" type="button">Duplicate zone</button><button class="transport-button" id="sampler-zone-split" type="button">Split velocity layer</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
     '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
     '        <label for="sampler-attack"><span>Attack · seconds</span><input id="sampler-attack" type="number" min="0.001" max="2" step="0.001" value="0.008" /></label>',
@@ -1530,6 +1530,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerEditLoopEnd = get<HTMLInputElement>('#sampler-edit-loop-end')!;
   const samplerZoneApply = get<HTMLButtonElement>('#sampler-zone-apply')!;
   const samplerZonePreview = get<HTMLButtonElement>('#sampler-zone-preview')!;
+  const samplerZoneDuplicate = get<HTMLButtonElement>('#sampler-zone-duplicate')!;
+  const samplerZoneSplit = get<HTMLButtonElement>('#sampler-zone-split')!;
   const samplerZoneDelete = get<HTMLButtonElement>('#sampler-zone-delete')!;
   const samplerZoneEditStatus = get<HTMLElement>('#sampler-zone-edit-status')!;
   let selectedSamplerZoneIndex = 0;
@@ -2942,6 +2944,8 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerZoneSelect.disabled = mappedZones.length === 0 || recorder.isRecording;
     samplerZoneSelect.value = mappedZones.length ? String(selectedSamplerZoneIndex) : '';
     const selectedZone = mappedZones[selectedSamplerZoneIndex];
+    samplerZoneDuplicate.disabled = !selectedZone || recorder.isRecording;
+    samplerZoneSplit.disabled = !selectedZone || recorder.isRecording || (selectedZone.highVelocity - selectedZone.lowVelocity < 1);
     samplerEditRoot.value = String(selectedZone?.rootNote ?? 60);
     samplerEditLow.value = String(selectedZone?.lowNote ?? 0);
     samplerEditHigh.value = String(selectedZone?.highNote ?? 127);
@@ -4286,6 +4290,77 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       updateProjectUi();
     });
   });
+  const replaceSamplerZones = (
+    track: ProjectTrack,
+    nextZones: NonNullable<ProjectTrack['samplerSampleZones']>,
+    nextSelectedIndex: number,
+    status: string,
+  ): void => {
+    const beforeEdit = project;
+    project = updateProjectTrack(project, track.id, { samplerSampleZones: nextZones });
+    const resources = resourceFor(track.id);
+    void (async () => {
+      if (audioReady && resources) {
+        const mapped = await Promise.all(nextZones.map(async zone => {
+          const asset = await sampleAssets.load(zone.assetId);
+          if (!asset) throw new Error('Could not reload sampler zone asset: ' + zone.assetId);
+          return {
+            rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote,
+            lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity,
+            roundRobinGroup: zone.roundRobinGroup,
+            loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds,
+            data: asset.data,
+          };
+        }));
+        await resources.instrument.loadSamplerSamples(mapped);
+      }
+      projectHistory.commit(beforeEdit, project);
+      selectedSamplerZoneIndex = nextSelectedIndex;
+      samplerZoneEditStatus.textContent = status;
+      updateProjectUi();
+      await persistProject();
+    })().catch(error => {
+      project = beforeEdit;
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not update sampler zones.';
+      updateProjectUi();
+    });
+  };
+
+  samplerZoneDuplicate.addEventListener('click', () => {
+    const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
+    const current = zones[selectedSamplerZoneIndex];
+    if (!track || !current) return;
+    const nextZones: NonNullable<ProjectTrack['samplerSampleZones']> = [...zones, { ...current }];
+    replaceSamplerZones(track, nextZones, nextZones.length - 1, 'Zone duplicated. Adjust its key or velocity range to create a new layer.');
+  });
+
+  samplerZoneSplit.addEventListener('click', () => {
+    const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
+    const current = zones[selectedSamplerZoneIndex];
+    if (!track || !current) return;
+    const lowVelocity = current.lowVelocity ?? 1;
+    const highVelocity = current.highVelocity ?? 127;
+    if (highVelocity - lowVelocity < 1) {
+      samplerZoneEditStatus.textContent = 'This zone needs at least two velocity values to split.';
+      return;
+    }
+    const splitVelocity = Math.floor((lowVelocity + highVelocity) / 2);
+    const lower = { ...current, lowVelocity, highVelocity: splitVelocity };
+    const upper = { ...current, lowVelocity: splitVelocity + 1, highVelocity };
+    const nextZones: NonNullable<ProjectTrack['samplerSampleZones']> = [
+      ...zones.slice(0, selectedSamplerZoneIndex),
+      lower,
+      upper,
+      ...zones.slice(selectedSamplerZoneIndex + 1),
+    ];
+    replaceSamplerZones(
+      track,
+      nextZones,
+      selectedSamplerZoneIndex + 1,
+      'Zone split into velocity ' + lowVelocity + '–' + splitVelocity + ' and ' + (splitVelocity + 1) + '–' + highVelocity + '.',
+    );
+  });
+
   samplerZonePreview.addEventListener('click', () => {
     const track = activeTrack(), zone = track?.samplerSampleZones?.[selectedSamplerZoneIndex];
     const resources = track ? resourceFor(track.id) : undefined;
