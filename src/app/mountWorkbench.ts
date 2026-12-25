@@ -3,6 +3,7 @@ import type { MusicalEvent, NoteOffEvent, NoteOnEvent } from '../audio/events.js
 import { AudioRuntime } from '../audio/AudioRuntime.js';
 import { AudioEngine } from '../audio/AudioEngine.js';
 import { findSampleZoneOverlaps } from '../audio/SampleZoneDiagnostics.js';
+import { createAutoMappedSampleZones } from '../audio/SamplerAutoMapping.js';
 import { MasterAudioBus } from '../audio/MasterAudioBus.js';
 import { DelayEffect } from '../audio/effects/DelayEffect.js';
 import { ReverbEffect } from '../audio/effects/ReverbEffect.js';
@@ -659,6 +660,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '      <label class="control-row" for="sampler-loop-end"><span><strong>Loop end</strong><small id="sampler-loop-end-time">100%</small></span><input id="sampler-loop-end" type="range" min="0.001" max="1" step="0.001" value="1" /></label>',
     '      <label for="sampler-root-note"><span>ROOT NOTE · MIDI</span><input id="sampler-root-note" type="number" min="0" max="127" step="1" value="60" /></label>',
     '      <div class="sampler-zone-mapping"><p class="eyebrow">MULTISAMPLE ZONE MAPPING</p><p class="sampler-hint">Each imported sample becomes a zone. Set its root note and playable key range before importing.</p>',
+    '        <div class="sampler-batch-import"><label for="sampler-batch-files"><span>IMPORT NOTE-LABELLED SET · MULTIPLE FILES</span><input id="sampler-batch-files" type="file" accept="audio/*" multiple /></label><button class="transport-button" id="sampler-batch-import" type="button" disabled>Import & auto-map set</button><p class="sampler-hint">Name files with a note such as Piano_C3.wav, Piano_F#3.wav or Bass_Bb2.wav. This replaces the current zone map and spreads each sample across its nearest keys.</p></div>',
     '        <label for="sampler-zone-root"><span>NEW ZONE ROOT · MIDI</span><input id="sampler-zone-root" type="number" min="0" max="127" step="1" value="60" /></label>',
     '        <label for="sampler-zone-low"><span>LOW KEY · MIDI</span><input id="sampler-zone-low" type="number" min="0" max="127" step="1" value="0" /></label>',
     '        <label for="sampler-zone-high"><span>HIGH KEY · MIDI</span><input id="sampler-zone-high" type="number" min="0" max="127" step="1" value="127" /></label>',
@@ -1512,6 +1514,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerLoopStartInput = get<HTMLInputElement>('#sampler-loop-start');
   const samplerLoopEndInput = get<HTMLInputElement>('#sampler-loop-end');
   const samplerRootNoteInput = get<HTMLInputElement>('#sampler-root-note')!;
+  const samplerBatchFilesInput = get<HTMLInputElement>('#sampler-batch-files')!;
+  const samplerBatchImportButton = get<HTMLButtonElement>('#sampler-batch-import')!;
   const samplerZoneRootInput = get<HTMLInputElement>('#sampler-zone-root')!;
   const samplerZoneLowInput = get<HTMLInputElement>('#sampler-zone-low')!;
   const samplerZoneHighInput = get<HTMLInputElement>('#sampler-zone-high')!;
@@ -2963,6 +2967,8 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerEditLoop.disabled = !selectedZone || recorder.isRecording;
     samplerEditLoopStart.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
     samplerEditLoopEnd.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
+    samplerBatchFilesInput.disabled = selectedTrack?.instrumentType !== 'sampler' || recorder.isRecording || anyTransportPlaying();
+    samplerBatchImportButton.disabled = !samplerBatchFilesInput.files?.length || selectedTrack?.instrumentType !== 'sampler' || recorder.isRecording || anyTransportPlaying();
     samplerZonePreview.disabled = !selectedZone || !audioReady || recorder.isRecording || anyTransportPlaying();
     samplerZoneAssignAsset.disabled = !selectedZone || !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
     samplerZoneAssetSelect.disabled = !selectedZone || recorder.isRecording || anyTransportPlaying();
@@ -4243,6 +4249,10 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     });
   };
 
+  samplerBatchFilesInput.addEventListener('change', () => {
+    samplerBatchImportButton.disabled = !samplerBatchFilesInput.files?.length || recorder.isRecording || anyTransportPlaying();
+  });
+
   samplerZoneSelect.addEventListener('change', () => {
     selectedSamplerZoneIndex = Number(samplerZoneSelect.value) || 0;
     updateProjectUi();
@@ -4369,6 +4379,44 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       samplerZoneAssetSelect.value = '';
     })().catch(error => {
       samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not assign the library sample.';
+    });
+  });
+
+  samplerBatchImportButton.addEventListener('click', () => {
+    const track = activeTrack();
+    const files = Array.from(samplerBatchFilesInput.files ?? []);
+    if (!track || track.instrumentType !== 'sampler' || files.length === 0) return;
+    if (recorder.isRecording || anyTransportPlaying()) {
+      sampleStatus.textContent = 'Stop recording and playback before importing a sample set.';
+      return;
+    }
+    if (files.some(file => file.size > 25 * 1024 * 1024)) {
+      sampleStatus.textContent = 'Each sample file must be 25 MB or smaller.';
+      return;
+    }
+    samplerBatchImportButton.disabled = true;
+    sampleStatus.textContent = 'Importing and mapping ' + files.length + ' note-labelled samples…';
+    void (async () => {
+      const saved = await Promise.all(files.map(async file => {
+        const asset = {
+          id: 'sample-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)),
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          data: await file.arrayBuffer(),
+          updatedAt: new Date().toISOString(),
+        };
+        await sampleAssets.save(asset);
+        return asset;
+      }));
+      const zones = createAutoMappedSampleZones(saved.map(asset => ({ assetId: asset.id, name: asset.name })));
+      await refreshAssetBrowser();
+      replaceSamplerZones(track, zones, 0, 'Auto-mapped ' + zones.length + ' samples across MIDI keys 0–127. Each root note is taken from its filename; velocity range is 1–127.');
+      samplerBatchFilesInput.value = '';
+      sampleStatus.textContent = 'Imported ' + zones.length + ' samples and replaced the sampler zone map.';
+    })().catch(error => {
+      sampleStatus.textContent = error instanceof Error ? 'Batch import failed: ' + error.message : 'Batch import failed.';
+    }).finally(() => {
+      samplerBatchImportButton.disabled = !samplerBatchFilesInput.files?.length || recorder.isRecording || anyTransportPlaying();
     });
   });
 
