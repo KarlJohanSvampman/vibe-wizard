@@ -14,11 +14,17 @@ describe('findSampleZoneOverlaps', () => {
     }]);
   });
 
-  it('does not report zones with disjoint key or velocity ranges', () => {
+  it('does not report zones with disjoint key ranges', () => {
     expect(findSampleZoneOverlaps([
       { lowNote: 0, highNote: 40 },
       { lowNote: 41, highNote: 80 },
-      { lowNote: 0, highNote: 127, lowVelocity: 90, highVelocity: 127 },
+    ])).toEqual([]);
+  });
+
+  it('does not report zones with disjoint velocity ranges', () => {
+    expect(findSampleZoneOverlaps([
+      { lowNote: 40, highNote: 80, lowVelocity: 1, highVelocity: 63 },
+      { lowNote: 40, highNote: 80, lowVelocity: 64, highVelocity: 127 },
     ])).toEqual([]);
   });
 
