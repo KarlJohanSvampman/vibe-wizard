@@ -4247,8 +4247,28 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     selectedSamplerZoneIndex = Number(samplerZoneSelect.value) || 0;
     updateProjectUi();
   });
+  samplerZoneAssetSelect.addEventListener('focus', () => {
+    const selectedAssetId = samplerZoneAssetSelect.value;
+    void sampleAssets.list().then(assets => {
+      samplerZoneAssetSelect.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = assets.length ? 'Choose an existing sample…' : 'No samples in the local library';
+      samplerZoneAssetSelect.append(placeholder);
+      for (const asset of assets.sort((a, b) => a.name.localeCompare(b.name))) {
+        const option = document.createElement('option');
+        option.value = asset.id;
+        option.textContent = asset.name;
+        samplerZoneAssetSelect.append(option);
+      }
+      if (assets.some(asset => asset.id === selectedAssetId)) samplerZoneAssetSelect.value = selectedAssetId;
+      samplerZoneAssignAsset.disabled = !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
+    }).catch(error => {
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not list local audio samples.';
+    });
+  });
   samplerZoneAssetSelect.addEventListener('change', () => {
-    samplerZoneAssignAsset.disabled = !samplerZoneAssetSelect.value || recorder.isRecording;
+    samplerZoneAssignAsset.disabled = !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
   });
   samplerEditLoop.addEventListener('change', () => {
     samplerEditLoopStart.disabled = !samplerEditLoop.checked || recorder.isRecording;
