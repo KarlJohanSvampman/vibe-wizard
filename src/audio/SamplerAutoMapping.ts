@@ -14,7 +14,7 @@ export interface AutoMappedSampleZone {
 
 /** Reads a MIDI note from a filename token such as C3, F#4, or Bb2. */
 export function parseMidiNoteFromSampleName(name: string): number | undefined {
-  const match = name.match(/(?:^|[^A-Za-z0-9])([A-Ga-g])([#b]?)(-?\\d{1,2})(?=$|[^A-Za-z0-9])/);
+  const match = name.match(/(?:^|[^A-Za-z0-9])([A-Ga-g])([#b]?)(-?\d{1,2})(?=$|[^A-Za-z0-9])/);
   if (!match) return undefined;
   const pitchClasses: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const letter = (match[1] ?? '').toUpperCase();
