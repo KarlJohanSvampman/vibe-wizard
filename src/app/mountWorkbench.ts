@@ -676,6 +676,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '          <label class="loop-toggle" for="sampler-edit-loop"><input id="sampler-edit-loop" type="checkbox" /> <span>Enable this zone loop</span></label>',
     '          <label for="sampler-edit-loop-start"><span>ZONE LOOP START · SECONDS</span><input id="sampler-edit-loop-start" type="number" min="0" step="0.001" value="0" /></label>',
     '          <label for="sampler-edit-loop-end"><span>ZONE LOOP END · SECONDS</span><input id="sampler-edit-loop-end" type="number" min="0.001" step="0.001" value="1" /></label>',
+    '          <div class="sampler-zone-asset-picker"><label for="sampler-zone-asset"><span>REPLACE ZONE SAMPLE · LOCAL LIBRARY</span><select id="sampler-zone-asset"><option value="">Choose an existing sample…</option></select></label><button class="transport-button" id="sampler-zone-assign-asset" type="button" disabled>Assign sample</button></div>',
     '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-duplicate" type="button">Duplicate zone</button><button class="transport-button" id="sampler-zone-split" type="button">Split velocity layer</button><button class="transport-button" id="sampler-zone-key-split" type="button">Split key range</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
     '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
@@ -1528,6 +1529,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerEditLoop = get<HTMLInputElement>('#sampler-edit-loop')!;
   const samplerEditLoopStart = get<HTMLInputElement>('#sampler-edit-loop-start')!;
   const samplerEditLoopEnd = get<HTMLInputElement>('#sampler-edit-loop-end')!;
+  const samplerZoneAssetSelect = get<HTMLSelectElement>('#sampler-zone-asset')!;
+  const samplerZoneAssignAsset = get<HTMLButtonElement>('#sampler-zone-assign-asset')!;
   const samplerZoneApply = get<HTMLButtonElement>('#sampler-zone-apply')!;
   const samplerZonePreview = get<HTMLButtonElement>('#sampler-zone-preview')!;
   const samplerZoneDuplicate = get<HTMLButtonElement>('#sampler-zone-duplicate')!;
@@ -2961,6 +2964,8 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     samplerEditLoopStart.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
     samplerEditLoopEnd.disabled = !selectedZone || recorder.isRecording || !samplerEditLoop.checked;
     samplerZonePreview.disabled = !selectedZone || !audioReady || recorder.isRecording || anyTransportPlaying();
+    samplerZoneAssignAsset.disabled = !selectedZone || !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
+    samplerZoneAssetSelect.disabled = !selectedZone || recorder.isRecording || anyTransportPlaying();
     for (const control of [samplerEditRoot, samplerEditLow, samplerEditHigh, samplerEditLowVelocity, samplerEditHighVelocity, samplerEditRoundRobin, samplerZoneApply, samplerZoneDelete]) control!.disabled = !selectedZone || recorder.isRecording;
     samplerZoneRootInput.value = String(selectedTrack?.samplerSettings?.rootNote ?? DEFAULT_SAMPLER_SETTINGS.rootNote);
     samplerResources?.instrument.setSamplerSettings(samplerSettings);
@@ -4242,6 +4247,29 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
     selectedSamplerZoneIndex = Number(samplerZoneSelect.value) || 0;
     updateProjectUi();
   });
+  samplerZoneAssetSelect.addEventListener('focus', () => {
+    const selectedAssetId = samplerZoneAssetSelect.value;
+    void sampleAssets.list().then(assets => {
+      samplerZoneAssetSelect.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = assets.length ? 'Choose an existing sample…' : 'No samples in the local library';
+      samplerZoneAssetSelect.append(placeholder);
+      for (const asset of assets.sort((a, b) => a.name.localeCompare(b.name))) {
+        const option = document.createElement('option');
+        option.value = asset.id;
+        option.textContent = asset.name;
+        samplerZoneAssetSelect.append(option);
+      }
+      if (assets.some(asset => asset.id === selectedAssetId)) samplerZoneAssetSelect.value = selectedAssetId;
+      samplerZoneAssignAsset.disabled = !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
+    }).catch(error => {
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not list local audio samples.';
+    });
+  });
+  samplerZoneAssetSelect.addEventListener('change', () => {
+    samplerZoneAssignAsset.disabled = !samplerZoneAssetSelect.value || recorder.isRecording || anyTransportPlaying();
+  });
   samplerEditLoop.addEventListener('change', () => {
     samplerEditLoopStart.disabled = !samplerEditLoop.checked || recorder.isRecording;
     samplerEditLoopEnd.disabled = !samplerEditLoop.checked || recorder.isRecording;
@@ -4327,6 +4355,22 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       updateProjectUi();
     });
   };
+
+  samplerZoneAssignAsset.addEventListener('click', () => {
+    const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
+    const current = zones[selectedSamplerZoneIndex];
+    const assetId = samplerZoneAssetSelect.value;
+    if (!track || !current || !assetId || recorder.isRecording || anyTransportPlaying()) return;
+    void (async () => {
+      const asset = await sampleAssets.load(assetId);
+      if (!asset) throw new Error('The selected library sample is no longer available.');
+      const nextZones = zones.map((zone, index) => index === selectedSamplerZoneIndex ? { ...zone, assetId } : zone);
+      replaceSamplerZones(track, nextZones, selectedSamplerZoneIndex, 'Zone sample replaced with “' + asset.name + '”. All key, velocity, round-robin and loop settings were preserved.');
+      samplerZoneAssetSelect.value = '';
+    })().catch(error => {
+      samplerZoneEditStatus.textContent = error instanceof Error ? error.message : 'Could not assign the library sample.';
+    });
+  });
 
   samplerZoneDuplicate.addEventListener('click', () => {
     const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
