@@ -679,7 +679,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '          <label for="sampler-edit-loop-start"><span>ZONE LOOP START · SECONDS</span><input id="sampler-edit-loop-start" type="number" min="0" step="0.001" value="0" /></label>',
     '          <label for="sampler-edit-loop-end"><span>ZONE LOOP END · SECONDS</span><input id="sampler-edit-loop-end" type="number" min="0.001" step="0.001" value="1" /></label>',
     '          <div class="sampler-zone-asset-picker"><label for="sampler-zone-asset"><span>REPLACE ZONE SAMPLE · LOCAL LIBRARY</span><select id="sampler-zone-asset"><option value="">Choose an existing sample…</option></select></label><button class="transport-button" id="sampler-zone-assign-asset" type="button" disabled>Assign sample</button></div>',
-    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-duplicate" type="button">Duplicate zone</button><button class="transport-button" id="sampler-zone-split" type="button">Split velocity layer</button><button class="transport-button" id="sampler-zone-key-split" type="button">Split key range</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
+    '          <div class="sampler-actions"><button class="transport-button" id="sampler-zone-preview" type="button">Preview selected zone</button><label for="sampler-audition-velocity"><span>AUDITION VELOCITY · 1–127</span><input id="sampler-audition-velocity" type="number" min="1" max="127" step="1" value="96" /></label><button class="transport-button" id="sampler-audition-velocity-button" type="button">Audition mapped velocity</button><button class="transport-button" id="sampler-zone-apply" type="button">Apply zone changes</button><button class="transport-button" id="sampler-zone-duplicate" type="button">Duplicate zone</button><button class="transport-button" id="sampler-zone-split" type="button">Split velocity layer</button><button class="transport-button" id="sampler-zone-key-split" type="button">Split key range</button><button class="transport-button" id="sampler-zone-delete" type="button">Delete zone</button></div>',
     '          <p id="sampler-zone-edit-status" class="sampler-hint" aria-live="polite">Select a zone to edit its mapping.</p></div></div>',
     '      <div class="sampler-envelope"><p class="eyebrow">AMPLITUDE ENVELOPE · GATE MODE</p>',
     '        <label for="sampler-attack"><span>Attack · seconds</span><input id="sampler-attack" type="number" min="0.001" max="2" step="0.001" value="0.008" /></label>',
@@ -1543,6 +1543,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const samplerZoneAssignAsset = get<HTMLButtonElement>('#sampler-zone-assign-asset')!;
   const samplerZoneApply = get<HTMLButtonElement>('#sampler-zone-apply')!;
   const samplerZonePreview = get<HTMLButtonElement>('#sampler-zone-preview')!;
+  const samplerAuditionVelocityInput = get<HTMLInputElement>('#sampler-audition-velocity')!;
+  const samplerAuditionVelocityButton = get<HTMLButtonElement>('#sampler-audition-velocity-button')!;
   const samplerZoneDuplicate = get<HTMLButtonElement>('#sampler-zone-duplicate')!;
   const samplerZoneSplit = get<HTMLButtonElement>('#sampler-zone-split')!;
   const samplerZoneKeySplit = get<HTMLButtonElement>('#sampler-zone-key-split')!;
@@ -4606,6 +4608,19 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       selectedSamplerZoneIndex + 1,
       'Zone split into keys ' + lowNote + '–' + splitNote + ' and ' + (splitNote + 1) + '–' + highNote + '. Root notes were adjusted to remain inside each range.',
     );
+  });
+
+  samplerAuditionVelocityButton.addEventListener('click', () => {
+    const track = activeTrack(), zones = track?.samplerSampleZones ?? [];
+    const zone = zones[selectedSamplerZoneIndex];
+    const resources = track ? resourceFor(track.id) : undefined;
+    const velocity = Number(samplerAuditionVelocityInput.value);
+    if (!audioReady || !zone || !resources || !Number.isInteger(velocity) || velocity < 1 || velocity > 127) {
+      samplerZoneEditStatus.textContent = 'Enable audio, select a mapped zone, and enter a velocity from 1 to 127.';
+      return;
+    }
+    resources.instrument.auditionSamplerVelocity(zone.rootNote, velocity);
+    samplerZoneEditStatus.textContent = 'Auditioning the mapped response at MIDI velocity ' + velocity + ' for root note ' + zone.rootNote + '.';
   });
 
   samplerZonePreview.addEventListener('click', () => {
