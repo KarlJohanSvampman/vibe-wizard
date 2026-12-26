@@ -393,6 +393,9 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const guitarAssignmentStorageKey = 'vibe-wizard:guitar-chords:v1:' + project.id;
   loadGuitarChordAssignments(guitar, guitarAssignmentStorageKey);
   const turntable = new TurntableDeck(audioRuntime);
+  // The spatial adapter renders its sample browser synchronously in its constructor.
+  // Resolve this control before constructing it to avoid a temporal-dead-zone read.
+  const assetFilterSelect = root.querySelector<HTMLSelectElement>('#asset-filter');
   const guitarSpatialAdapter = new GuitarSpatialAdapter(world, guitar);
   const studioSpatialAdapter = new StudioSpatialAdapter(world, placements => {
     project = updateStudioLayout(project, placements);
@@ -1586,7 +1589,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const aiGenerationStatus = get<HTMLElement>('#ai-generation-status');
   const assetRefreshButton = get<HTMLButtonElement>('#asset-refresh');
   const assetSearchInput = get<HTMLInputElement>('#asset-search');
-  const assetFilterSelect = get<HTMLSelectElement>('#asset-filter');
+
   const assetBrowserList = get<HTMLElement>('#asset-browser-list');
   const samplerTransformPrompt = get<HTMLTextAreaElement>('#sampler-transform-prompt');
   const samplerTransformDuration = get<HTMLInputElement>('#sampler-transform-duration');
