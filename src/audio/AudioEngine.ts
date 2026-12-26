@@ -279,6 +279,17 @@ export class AudioEngine implements RackModule {
     });
   }
 
+  /** Audition the mapped sampler response at a chosen MIDI velocity without recording an event. */
+  auditionSamplerVelocity(pitch = this.samplerSettings.rootNote, velocityMidi = 96): void {
+    if (this.instrumentType !== 'sampler' || this.samplerSampleBuffers.size === 0 || !this.masterGain) return;
+    this.stopAudition();
+    this.auditionZoneSelection = undefined;
+    this.noteOn({
+      kind: 'note-on', sourceId: this.id, noteId: this.auditionNoteId,
+      pitch: clamp(pitch, 0, 127), velocity: clamp(velocityMidi, 1, 127) / 127, timestamp: performance.now() / 1000,
+    });
+  }
+
   /** Audition without creating a sequencer or recorder event. */
   auditionSample(pitch = this.samplerSettings.rootNote): void {
     if (this.instrumentType !== 'sampler' || !this.hasSample || !this.masterGain) return;
