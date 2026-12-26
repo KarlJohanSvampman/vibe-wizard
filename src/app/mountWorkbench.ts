@@ -4312,7 +4312,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       const list = document.createElement('ul');
       for (const zone of zones) {
         const item = document.createElement('li');
-        item.textContent = assets.find(asset => asset.id === zone.assetId)?.name + ' · root MIDI ' + zone.rootNote + ' · keys ' + zone.lowNote + '–' + zone.highNote;
+        item.textContent = assets.find(asset => asset.id === zone.assetId)?.name + ' · root MIDI ' + zone.rootNote + ' · keys ' + zone.lowNote + '–' + zone.highNote + ' · velocity ' + zone.lowVelocity + '–' + zone.highVelocity;
         list.append(item);
       }
       samplerBatchPreview.append(list);
@@ -4494,7 +4494,7 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
       for (let index = 0; index < zones.length; index += 1) {
         const zone = zones[index]!;
         const item = document.createElement('li');
-        item.textContent = saved.find(asset => asset.id === zone.assetId)?.name + ' · root MIDI ' + zone.rootNote + ' · keys ' + zone.lowNote + '–' + zone.highNote;
+        item.textContent = saved.find(asset => asset.id === zone.assetId)?.name + ' · root MIDI ' + zone.rootNote + ' · keys ' + zone.lowNote + '–' + zone.highNote + ' · velocity ' + zone.lowVelocity + '–' + zone.highVelocity;
         list.append(item);
       }
       samplerBatchPreview.append(list);
