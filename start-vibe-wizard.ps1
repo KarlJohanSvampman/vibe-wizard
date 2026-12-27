@@ -92,19 +92,16 @@ if ($WithAI) {
     }
 }
 
-# Start Vite directly: this deliberately bypasses the IWSDK managed runtime
-# and opens only the normal browser workbench.
-$FrontendCommand = "Set-Location -LiteralPath '$Root'; `$env:VIBE_WIZARD_BROWSER_ONLY='1'; npm run dev:runtime"
+# Start the IWSDK CLI-managed session. dev:runtime is an internal command
+# and must not be launched directly: the CLI establishes runtime ownership.
+$FrontendCommand = "Set-Location -LiteralPath '$Root'; npm run dev"
 $FrontendWindow = Start-Process -FilePath 'powershell.exe' -PassThru -ArgumentList @(
     '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $FrontendCommand
 )
 
-Start-Sleep -Seconds 2
-Start-Process 'https://localhost:8081/'
-
 Write-Host ''
 Write-Host 'Vibe-Wizard browser startup launched.' -ForegroundColor Green
-Write-Host 'Workbench: https://localhost:8081/'
+Write-Host 'Workbench: use the URL printed by the IWSDK CLI.'
 if ($WithAI) {
     Write-Host 'AI gateway: http://127.0.0.1:8787/health'
 } else {
