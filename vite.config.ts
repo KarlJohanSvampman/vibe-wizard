@@ -1,13 +1,11 @@
 import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
 import { defineConfig } from 'vite';
 
-const browserOnly = process.env.VIBE_WIZARD_BROWSER_ONLY === '1';
-
 export default defineConfig({
-  // The standalone startup script serves the app directly through Vite and
-  // deliberately omits the IWSDK dev plugin, which can launch its own
-  // managed desktop/workbench interface alongside the browser.
-  plugins: browserOnly ? [] : [iwsdkDev()],
+  // The IWSDK plugin is required to provide the virtual project manifest
+  // imported by src/index.ts. Starting Vite directly still serves the normal
+  // browser workbench; the managed runtime is only started by dev:iwsdk.
+  plugins: [iwsdkDev()],
   server: {
     host: '0.0.0.0',
     port: 8081,
