@@ -393,9 +393,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
   const guitarAssignmentStorageKey = 'vibe-wizard:guitar-chords:v1:' + project.id;
   loadGuitarChordAssignments(guitar, guitarAssignmentStorageKey);
   const turntable = new TurntableDeck(audioRuntime);
-  // The spatial adapter renders its sample browser synchronously in its constructor.
-  // Resolve this control before constructing it to avoid a temporal-dead-zone read.
-  const assetFilterSelect = root.querySelector<HTMLSelectElement>('#asset-filter');
+  // The workbench markup is mounted later in this function, so bind this after composition.
+  let assetFilterSelect: HTMLSelectElement | null = null;
   const guitarSpatialAdapter = new GuitarSpatialAdapter(world, guitar);
   const studioSpatialAdapter = new StudioSpatialAdapter(world, placements => {
     project = updateStudioLayout(project, placements);
@@ -1487,6 +1486,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       });
     });
   }
+
+  // The asset filter is part of the composed browser panel; querying it before root.innerHTML
+  // and the panel composition ran returned null and tripped the startup guard with no selector.
+  assetFilterSelect = root.querySelector<HTMLSelectElement>('#asset-filter');
 
   const get = <T extends HTMLElement>(selector: string): T | null =>
     root.querySelector<T>(selector);
