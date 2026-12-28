@@ -1691,3 +1691,76 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   .sampler-zone-map-ruler span, .sampler-zone-map-velocity-axis { font-size: 0.55rem; }
   .sampler-zone-map-zone-label { font-size: 0.55rem; }
 }
+
+
+/* Make nested workstation scroll regions obvious and usable on desktop. */
+.studio-dock-content,
+.studio-browser > .asset-browser-panel,
+.studio-browser > .ai-sample-studio,
+.studio-track-sidebar .track-list,
+.studio-arrangement .arrangement-wrap {
+  scrollbar-width: thin;
+  scrollbar-color: #78688e #242229;
+  scrollbar-gutter: stable;
+}
+.studio-dock-content {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.studio-dock-content::-webkit-scrollbar,
+.studio-browser > .asset-browser-panel::-webkit-scrollbar,
+.studio-browser > .ai-sample-studio::-webkit-scrollbar,
+.studio-track-sidebar .track-list::-webkit-scrollbar,
+.studio-arrangement .arrangement-wrap::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.studio-dock-content::-webkit-scrollbar-track,
+.studio-browser > .asset-browser-panel::-webkit-scrollbar-track,
+.studio-browser > .ai-sample-studio::-webkit-scrollbar-track,
+.studio-track-sidebar .track-list::-webkit-scrollbar-track,
+.studio-arrangement .arrangement-wrap::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background: #242229;
+}
+.studio-dock-content::-webkit-scrollbar-thumb,
+.studio-browser > .asset-browser-panel::-webkit-scrollbar-thumb,
+.studio-browser > .ai-sample-studio::-webkit-scrollbar-thumb,
+.studio-track-sidebar .track-list::-webkit-scrollbar-thumb,
+.studio-arrangement .arrangement-wrap::-webkit-scrollbar-thumb {
+  border: 2px solid #242229;
+  border-radius: 8px;
+  background: #78688e;
+}
+.studio-dock-content::-webkit-scrollbar-thumb:hover,
+.studio-browser > .asset-browser-panel::-webkit-scrollbar-thumb:hover,
+.studio-browser > .ai-sample-studio::-webkit-scrollbar-thumb:hover,
+.studio-track-sidebar .track-list::-webkit-scrollbar-thumb:hover,
+.studio-arrangement .arrangement-wrap::-webkit-scrollbar-thumb:hover {
+  background: #a48bc3;
+}
+.controller-studio-section {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border-top: 1px solid #3c3c3c;
+}
+.guitar-performance-panel > .section-heading:first-child { margin-bottom: 12px; }
+.controller-routing-hint,
+.ai-generation-purpose {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(169, 145, 203, .22);
+  border-radius: 7px;
+  color: #bdb1ce;
+  background: rgba(99, 78, 124, .12);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.ai-generation-purpose { margin: 0 10px 12px; }
+@media (max-width: 650px) {
+  .studio-dock-content { overflow: visible; }
+  .controller-studio-section { padding: 10px 4px; }
+}

@@ -614,7 +614,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '      <span>Y <strong id="y-value">0.550</strong></span><span>Pitch <strong id="pitch-value">66.0</strong></span></div>',
     '    <button class="play-button" id="play-theremin" type="button" disabled><span class="play-symbol">▶</span>',
     '      <span><strong>Play theremin</strong><small>Press and hold to sustain a tone on desktop</small></span></button>',
-    '    <p class="spatial-hint">The theremin is a controller, not an instrument. Add and select an instrument track, then arm it to record. In VR, move your right index fingertip into the floating field to control pitch and volume.</p>',
+    '    <p class="spatial-hint">The theremin is a global controller, not an instrument. It remains available when you switch tracks and sends pitch and volume to the currently selected instrument. In VR, move your right index fingertip into the floating field to play.</p>',
     '  </div>',
     '  <div class="controller-panel sequencer-panel">',
     '    <div class="section-heading"><div><p class="eyebrow">ARRANGEMENT · TRACKS</p><h2 id="active-track-name">Theremin Synth</h2></div>',
@@ -720,7 +720,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     '      <p class="vocal-guide-note">Generating backing uploads the selected vocal to ElevenLabs Music. Stem separation uploads the generated backing to ElevenLabs and imports each returned stem as its own Sampler track. Six-stem separation does not split drums into individual hits. Only upload audio you have rights to use; provider usage may consume credits.</p>',
     '    </section>',
     '    <section class="ai-sample-studio">',
-    '      <div class="section-heading"><div><p class="eyebrow">AI SOUND GENERATION</p><h3>Generate a playable sample</h3></div><span class="module-chip">ASYNC · LOCAL ASSETS</span></div>',
+    '      <div class="section-heading"><div><p class="eyebrow">AI SOUND GENERATION</p><h3>Generate a single sample</h3></div><span class="module-chip">ASYNC · LOCAL ASSETS</span></div>',
+    '      <p class="ai-generation-purpose">This creates one sound asset and a new Sampler track. For a multisampled instrument on your selected track, open Instrument in the lower dock. Piano, Drum Kit and Guitar have track-specific sample builders there.</p>',
     '      <label for="ai-service-url"><span>AI SERVICE URL</span><input id="ai-service-url" type="text" placeholder="/api (same-origin gateway)" autocomplete="url" /></label>',
     '      <label for="ai-sample-prompt"><span>SOUND PROMPT</span><textarea id="ai-sample-prompt" rows="3" maxlength="4000" placeholder="A warm, evolving analog bass with a soft attack, subtle tape saturation, and a clean low end."></textarea></label>',
     '      <div class="ai-generation-actions">',
@@ -869,12 +870,14 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const rackPane = makePanel('studio-dock-pane', '');
     const mixerPane = makePanel('studio-dock-pane', '');
     const controllersPane = makePanel('studio-dock-pane', '');
+    const guitarPane = makePanel('studio-dock-pane', '');
     const editorPane = makePanel('studio-dock-pane', '');
     const dockDefinitions = [
       ['Instrument', instrumentPane],
       ['Rack', rackPane],
       ['Mixer', mixerPane],
       ['Controllers', controllersPane],
+      ['Guitar', guitarPane],
       ['Editor', editorPane],
     ] as const;
     const setDockTab = (name: string) => {
@@ -1437,7 +1440,22 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
       <div class="studio-editor-toolbar"><select id="studio-object-select" aria-label="Studio object"></select><label>X <input id="studio-x" type="number" step="0.1" value="0"></label><label>Y <input id="studio-y" type="number" step="0.1" value="0"></label><label>Z <input id="studio-z" type="number" step="0.1" value="0"></label><label>Yaw <input id="studio-yaw" type="number" step="5" value="0"></label><label>Scale <input id="studio-scale" type="number" min="0.1" max="20" step="0.1" value="1"></label><button id="studio-save-placement" class="transport-button" type="button">Save placement</button></div>
       <div id="studio-room" class="studio-room" aria-label="Spatial studio layout editor"><div class="studio-room-floor"></div></div><p id="studio-status" class="controller-status">Drag objects around the room preview, then save their spatial transforms. These placements are stored in the project.</p>
     `;
-    controllersPane.append(controllerStudio);
+    const controllerParts = Array.from(controllerStudio.children);
+    const makeControllerSection = (className: string, parts: Element[]): HTMLElement => {
+      const section = document.createElement('section');
+      section.className = className;
+      section.append(...parts);
+      return section;
+    };
+    const controllerDesigner = makeControllerSection('controller-studio controller-studio-section', controllerParts.slice(0, 5));
+    const guitarSurface = makeControllerSection('controller-studio controller-studio-section guitar-performance-panel', controllerParts.slice(5, 10));
+    const turntablePanel = makeControllerSection('controller-studio controller-studio-section', controllerParts.slice(10, 13));
+    const spatialStudioPanel = makeControllerSection('controller-studio controller-studio-section', controllerParts.slice(13));
+    const controllerRoutingHint = document.createElement('p');
+    controllerRoutingHint.className = 'controller-routing-hint';
+    controllerRoutingHint.textContent = 'Controllers are independent of instrument type. The Theremin and Guitar play into the currently selected track; switch tracks in the left-hand list to change their destination.';
+    controllersPane.append(controllerPanel, controllerRoutingHint, controllerDesigner, turntablePanel, spatialStudioPanel);
+    guitarPane.append(guitarSurface);
     take<HTMLElement>('.clip-library-row', editorPane);
     take<HTMLElement>('.transport-controls', editorPane);
     take<HTMLElement>('.timeline-wrap', editorPane);
@@ -2622,16 +2640,22 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
 
           builder.append(heading, nameInput, prompt, generate, libraryRow, status); instrumentEditor.append(builder);
         }
-        {
+
+      } else {
+        const title = document.createElement('h3'); title.textContent = 'Sampler instrument';
+        const description = document.createElement('p'); description.textContent = selectedTrack.sampleFileName ? 'Sample loaded: ' + selectedTrack.sampleFileName : 'Choose a sound from Assets or generate one with AI sampler.';
+        instrumentEditor.append(title, description);
+      }
+      if (selectedTrack) {
           const builder = document.createElement('section'); builder.className = 'drum-kit-builder keyboard-instrument-builder';
-          const heading = document.createElement('h4'); heading.textContent = '✧ Generate a fretted guitar';
+          const heading = document.createElement('h4'); heading.textContent = '✧ Generate sampled guitar strings for this track';
           const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.maxLength = 120; nameInput.value = selectedTrack.name + ' Guitar'; nameInput.placeholder = 'Instrument name';
           const prompt = document.createElement('textarea'); prompt.rows = 2; prompt.maxLength = 2000;
           prompt.value = 'Warm, expressive electric guitar, natural pick attack, clear string identity, dry studio recording';
           const generate = document.createElement('button'); generate.type = 'button'; generate.className = 'transport-button';
-          generate.textContent = selectedTrack.frettedSampleAssetIds ? 'Regenerate guitar strings' : 'Generate guitar strings';
+          generate.textContent = selectedTrack.frettedSampleAssetIds ? 'Regenerate guitar strings for this track' : 'Generate guitar strings for this track';
           const status = document.createElement('p'); status.className = 'ai-generation-status'; status.setAttribute('role', 'status');
-          status.textContent = selectedTrack.frettedSampleAssetIds ? 'Six open-string samples are linked to this track.' : 'Creates six open-string samples for the existing guitar fretboard and strum controller.';
+          status.textContent = selectedTrack.frettedSampleAssetIds ? 'A sampled guitar string bank is assigned to ' + selectedTrack.name + '. Select this track before playing the Guitar controller.' : 'Creates a velocity-sensitive, round-robin six-string sample bank and assigns it to ' + selectedTrack.name + '. Play it from the Guitar tab.';
           generate.addEventListener('click', () => {
             const endpoint = aiServiceUrlInput.value.trim();
             if (!prompt.value.trim()) { status.textContent = 'Enter an instrument prompt.'; return; }
@@ -2690,11 +2714,6 @@ builder.append(builderTitle, groovePanel, promptLabel, generate, libraryRow, sta
           } catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not load saved guitar.'; } })(); });
           libraryRow.append(librarySelect, libraryLoad);
           builder.append(heading, nameInput, prompt, generate, libraryRow, status); instrumentEditor.append(builder);
-        }
-      } else {
-        const title = document.createElement('h3'); title.textContent = 'Sampler instrument';
-        const description = document.createElement('p'); description.textContent = selectedTrack.sampleFileName ? 'Sample loaded: ' + selectedTrack.sampleFileName : 'Choose a sound from Assets or generate one with AI sampler.';
-        instrumentEditor.append(title, description);
       }
     }
     playButton.disabled = !selectedTrack;
