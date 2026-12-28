@@ -829,6 +829,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const arrangementWrap = take<HTMLElement>('.arrangement-wrap', arrangementPanel);
     const assetBrowser = take<HTMLElement>('.asset-browser-panel', browserPanel);
     const aiStudio = take<HTMLElement>('.ai-sample-studio', browserPanel);
+    const vocalStudio = take<HTMLElement>('.vocal-beat-studio', browserPanel);
 
     const browserTabs = document.createElement('div');
     browserTabs.className = 'studio-tabs studio-browser-tabs';
@@ -840,16 +841,23 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     aiTab.type = 'button';
     aiTab.className = 'studio-tab';
     aiTab.textContent = '✧ AI sampler';
-    browserTabs.append(assetsTab, aiTab);
+    const vocalTab = document.createElement('button');
+    vocalTab.type = 'button';
+    vocalTab.className = 'studio-tab';
+    vocalTab.textContent = 'Vocal → Beat';
+    browserTabs.append(assetsTab, aiTab, vocalTab);
     browserPanel.prepend(browserTabs);
-    const setBrowserTab = (tab: 'assets' | 'ai') => {
+    const setBrowserTab = (tab: 'assets' | 'ai' | 'vocal') => {
       if (assetBrowser) assetBrowser.hidden = tab !== 'assets';
       if (aiStudio) aiStudio.hidden = tab !== 'ai';
+      if (vocalStudio) vocalStudio.hidden = tab !== 'vocal';
       assetsTab.classList.toggle('is-active', tab === 'assets');
       aiTab.classList.toggle('is-active', tab === 'ai');
+      vocalTab.classList.toggle('is-active', tab === 'vocal');
     };
     assetsTab.addEventListener('click', () => setBrowserTab('assets'));
     aiTab.addEventListener('click', () => setBrowserTab('ai'));
+    vocalTab.addEventListener('click', () => setBrowserTab('vocal'));
     setBrowserTab('assets');
 
     const dock = document.createElement('section');
