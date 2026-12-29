@@ -2388,7 +2388,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         assignButton.addEventListener('click', () => {
           if (!pending) return;
           const instrument = pending.instrument;
-          const generatedAssets = generatedAssets;
+          const generatedAssets = pending.assets;
           void (async () => {
             try {
                             const tags = ['generated', family, 'workshop'];
