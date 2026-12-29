@@ -2388,27 +2388,28 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         assignButton.addEventListener('click', () => {
           if (!pending) return;
           const instrument = pending.instrument;
+          const generatedAssets = generatedAssets;
           void (async () => {
             try {
                             const tags = ['generated', family, 'workshop'];
-              await instrumentLibrary.save(pending.instrument, tags);
+              await instrumentLibrary.save(instrument, tags);
               const beforeEdit = project;
               let patch: Parameters<typeof updateProjectTrack>[2];
               if (family === 'keyboard') {
                 const keyboardSampleAssetIds: Record<string, string> = {};
-                for (const zone of pending.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const keyboardSampleZones = pending.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds }));
-                patch = { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: pending.instrument.envelope };
+                for (const zone of instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const keyboardSampleZones = instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds }));
+                patch = { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: instrument.envelope };
               } else if (family === 'drum-pad') {
                 const drumKitAssetIds: Record<string, string> = {};
-                for (const zone of pending.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
-                const drumKitSampleZones = pending.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
-                patch = { drumKitAssetIds, drumKitSampleZones, instrumentEnvelope: pending.instrument.envelope };
+                for (const zone of instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
+                const drumKitSampleZones = instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                patch = { drumKitAssetIds, drumKitSampleZones, instrumentEnvelope: instrument.envelope };
               } else {
                 const frettedSampleAssetIds: Record<string, string> = {};
-                for (const zone of pending.instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const frettedSampleZones = pending.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
-                patch = { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: pending.instrument.envelope };
+                for (const zone of instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const frettedSampleZones = instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                patch = { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: instrument.envelope };
               }
               project = updateProjectTrack(project, selectedTrack.id, patch);
               projectHistory.commit(beforeEdit, project);
@@ -2416,12 +2417,12 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               if (!updatedTrack) throw new Error('The target track no longer exists.');
               const resources = ensureTrackRuntime(updatedTrack, false);
               if (audioReady) {
-                if (family === 'keyboard') await resources.instrument.loadKeyboardSamples(pending.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: pending.assets.find(asset => asset.id === zone.assetId)!.data })));
-                else if (family === 'drum-pad') await resources.instrument.loadDrumKitSamples(pending.instrument.zones.map(zone => ({ pitch: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: pending.assets.find(asset => asset.id === zone.assetId)!.data })));
-                else await resources.instrument.loadFrettedSamples(pending.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: pending.assets.find(asset => asset.id === zone.assetId)!.data })));
+                if (family === 'keyboard') await resources.instrument.loadKeyboardSamples(instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: generatedAssets.find(asset => asset.id === zone.assetId)!.data })));
+                else if (family === 'drum-pad') await resources.instrument.loadDrumKitSamples(instrument.zones.map(zone => ({ pitch: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generatedAssets.find(asset => asset.id === zone.assetId)!.data })));
+                else await resources.instrument.loadFrettedSamples(instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generatedAssets.find(asset => asset.id === zone.assetId)!.data })));
               }
               await persistProject(); await refreshAssetBrowser();
-              workshopStatus.textContent = 'Ready: ' + pending.instrument.name + ' · ' + pending.instrument.zones.length + ' mapped sample zones assigned to ' + updatedTrack.name + ' and saved in your instrument library.';
+              workshopStatus.textContent = 'Ready: ' + instrument.name + ' · ' + instrument.zones.length + ' mapped sample zones assigned to ' + updatedTrack.name + ' and saved in your instrument library.';
               updateProjectUi();
 
             } catch (error) {
