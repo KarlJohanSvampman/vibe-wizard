@@ -2358,6 +2358,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         settingsRow.append(durationLabel, velocityLabel, variationsLabel);
         const generateButton = document.createElement('button'); generateButton.type = 'button'; generateButton.className = 'transport-button'; generateButton.textContent = '✦ Generate instrument';
         let pending: Awaited<ReturnType<typeof generateWorkshopInstrument>> | undefined;
+        let pendingFamily: WorkshopInstrumentFamily | undefined;
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Preview generated sound'; previewButton.hidden = true;
         const assignButton = document.createElement('button'); assignButton.type = 'button'; assignButton.className = 'transport-button'; assignButton.textContent = 'Assign to selected track'; assignButton.hidden = true;
         previewButton.addEventListener('click', () => {
@@ -2386,7 +2387,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           })();
         });
         assignButton.addEventListener('click', () => {
-          if (!pending) return;
+          if (!pending || !pendingFamily) return;
+          const family = pendingFamily;
           const instrument = pending.instrument;
           const generatedAssets = pending.assets;
           void (async () => {
@@ -2465,6 +2467,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
                 workshopStatus.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total;
               }, controller.signal);
               pending = generated;
+              pendingFamily = family;
               generateButton.disabled = false;
               previewButton.hidden = false;
               assignButton.hidden = false;
