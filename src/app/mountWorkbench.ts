@@ -19,6 +19,7 @@ import { generateBeatPattern, type BeatStyle } from '../audio/BeatPatternGenerat
 import { createEditableDrumClip } from '../audio/AIGeneratedBeat.js';
 import { generateKeyboardInstrument } from '../audio/KeyboardInstrumentGeneration.js';
 import { generateFrettedInstrument } from '../audio/FrettedInstrumentGeneration.js';
+import { generateWorkshopInstrument, type WorkshopInstrumentFamily } from '../audio/InstrumentWorkshop.js';
 import { DEFAULT_DRUM_PADS } from '../audio/DrumKitPreset.js';
 import { getInstrumentLabel, isInstrumentType } from '../audio/InstrumentTypes.js';
 import type { InstrumentType } from '../audio/InstrumentTypes.js';
@@ -2307,6 +2308,132 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
     const selectedTrack = activeTrack();
     if (instrumentEditor) {
       instrumentEditor.replaceChildren();
+      if (selectedTrack) {
+        const workshop = document.createElement('section');
+        workshop.className = 'drum-kit-builder instrument-workshop';
+        const workshopHeading = document.createElement('h3');
+        workshopHeading.textContent = '✦ AI Instrument Workshop';
+        const workshopIntro = document.createElement('p');
+        workshopIntro.textContent = 'Generate a complete playable sample instrument and assign it to the selected track. Samples are saved in your local sound library; the instrument is also saved for reuse.';
+        const familyLabel = document.createElement('label');
+        familyLabel.className = 'instrument-control';
+        const familyCaption = document.createElement('span'); familyCaption.textContent = 'INSTRUMENT FAMILY';
+        const familySelect = document.createElement('select'); familySelect.setAttribute('aria-label', 'Generated instrument family');
+        const availableFamilies: { value: WorkshopInstrumentFamily; label: string }[] = [];
+        if (selectedTrack.instrumentType === 'piano') availableFamilies.push({ value: 'keyboard', label: 'Sampled keyboard / piano' });
+        if (selectedTrack.instrumentType === 'drums') availableFamilies.push({ value: 'drum-pad', label: 'Drum kit' });
+        availableFamilies.push({ value: 'fretted', label: 'Sampled guitar / fretted strings' });
+        for (const family of availableFamilies) {
+          const option = document.createElement('option'); option.value = family.value; option.textContent = family.label; familySelect.append(option);
+        }
+        familyLabel.append(familyCaption, familySelect);
+        const nameLabel = document.createElement('label'); nameLabel.className = 'instrument-control';
+        const nameCaption = document.createElement('span'); nameCaption.textContent = 'INSTRUMENT NAME';
+        const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.maxLength = 120; nameInput.value = selectedTrack.name + ' Custom';
+        nameLabel.append(nameCaption, nameInput);
+        const promptLabel = document.createElement('label'); promptLabel.className = 'instrument-control';
+        const promptCaption = document.createElement('span'); promptCaption.textContent = 'SOUND / INSTRUMENT DESCRIPTION';
+        const promptInput = document.createElement('textarea'); promptInput.rows = 3; promptInput.maxLength = 2000;
+        promptInput.value = selectedTrack.instrumentType === 'drums'
+          ? 'Punchy modern drum kit, tight kick, crisp snare, bright hats, studio-recorded, dry and clean'
+          : selectedTrack.instrumentType === 'piano'
+            ? 'Warm felt grand piano, intimate close-miked recording, soft hammer attack, rich natural sustain'
+            : 'Warm expressive electric guitar, natural pick attack, clear string identity, dry studio recording';
+        promptLabel.append(promptCaption, promptInput);
+        const settingsRow = document.createElement('div'); settingsRow.className = 'instrument-library-picker';
+        const durationLabel = document.createElement('label'); durationLabel.className = 'instrument-control';
+        const durationCaption = document.createElement('span'); durationCaption.textContent = 'SAMPLE DURATION · SECONDS';
+        const durationInput = document.createElement('input'); durationInput.type = 'number'; durationInput.min = '1'; durationInput.max = '20'; durationInput.step = '1'; durationInput.value = selectedTrack.instrumentType === 'drums' ? '2' : '5';
+        durationLabel.append(durationCaption, durationInput);
+        const velocityLabel = document.createElement('label'); velocityLabel.className = 'instrument-control';
+        const velocityCaption = document.createElement('span'); velocityCaption.textContent = 'VELOCITY LAYERS';
+        const velocitySelect = document.createElement('select');
+        for (const count of [1, 2, 3]) { const option = document.createElement('option'); option.value = String(count); option.textContent = String(count); if (count === 3) option.selected = true; velocitySelect.append(option); }
+        velocityLabel.append(velocityCaption, velocitySelect);
+        const variationsLabel = document.createElement('label'); variationsLabel.className = 'instrument-control';
+        const variationsCaption = document.createElement('span'); variationsCaption.textContent = 'ALTERNATE TAKES';
+        const variationsSelect = document.createElement('select');
+        for (const count of [1, 2, 3, 4]) { const option = document.createElement('option'); option.value = String(count); option.textContent = String(count); if (count === 2) option.selected = true; variationsSelect.append(option); }
+        variationsLabel.append(variationsCaption, variationsSelect);
+        settingsRow.append(durationLabel, velocityLabel, variationsLabel);
+        const generateButton = document.createElement('button'); generateButton.type = 'button'; generateButton.className = 'transport-button'; generateButton.textContent = '✦ Generate and assign instrument';
+        const workshopStatus = document.createElement('p'); workshopStatus.className = 'ai-generation-status'; workshopStatus.setAttribute('role', 'status'); workshopStatus.setAttribute('aria-live', 'polite');
+        workshopStatus.textContent = 'Target track: ' + selectedTrack.name + '. ' + (selectedTrack.instrumentType === 'piano' ? 'Keyboard generation is available, plus fretted-string samples.' : selectedTrack.instrumentType === 'drums' ? 'Drum-kit generation is available, plus fretted-string samples.' : 'Fretted-string samples can be assigned to this track.');
+        familySelect.addEventListener('change', () => {
+          const family = familySelect.value as WorkshopInstrumentFamily;
+          promptInput.value = family === 'drum-pad'
+            ? 'Punchy modern drum kit, tight kick, crisp snare, bright hats, studio-recorded, dry and clean'
+            : family === 'keyboard'
+              ? 'Warm felt grand piano, intimate close-miked recording, soft hammer attack, rich natural sustain'
+              : 'Warm expressive electric guitar, natural pick attack, clear string identity, dry studio recording';
+          durationInput.value = family === 'drum-pad' ? '2' : family === 'fretted' ? '4' : '5';
+        });
+        generateButton.addEventListener('click', () => {
+          const endpoint = aiServiceUrlInput.value.trim();
+          const family = familySelect.value as WorkshopInstrumentFamily;
+          const prompt = promptInput.value.trim();
+          const name = nameInput.value.trim();
+          const durationSeconds = Number(durationInput.value);
+          if (!endpoint) { workshopStatus.textContent = 'Set the AI audio service URL in the AI Sampler panel first.'; return; }
+          if (!name || !prompt) { workshopStatus.textContent = 'Enter an instrument name and sound description.'; return; }
+          if (!Number.isFinite(durationSeconds) || durationSeconds < 1 || durationSeconds > (family === 'keyboard' ? 20 : family === 'fretted' ? 15 : 30)) { workshopStatus.textContent = 'Sample duration is outside the supported range for this instrument family.'; return; }
+          if (recorder.isRecording || anyTransportPlaying() || generationAbortController) { workshopStatus.textContent = 'Stop recording, playback or other generation first.'; return; }
+          const controller = new AbortController(); generationAbortController = controller; generateButton.disabled = true;
+          void (async () => {
+            try {
+              workshopStatus.textContent = 'Preparing instrument generation…';
+              const generated = await generateWorkshopInstrument(new HttpAudioGenerationProvider(endpoint), sampleAssets, {
+                id: family + '-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)),
+                name, prompt, family, durationSeconds,
+                velocityLayers: Number(velocitySelect.value),
+                attackVariations: Number(variationsSelect.value),
+                roundRobinTakes: Number(variationsSelect.value),
+              }, progress => {
+                workshopStatus.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total;
+              }, controller.signal);
+              const tags = ['generated', family, 'workshop'];
+              await instrumentLibrary.save(generated.instrument, tags);
+              const beforeEdit = project;
+              let patch: Parameters<typeof updateProjectTrack>[2];
+              if (family === 'keyboard') {
+                const keyboardSampleAssetIds: Record<string, string> = {};
+                for (const zone of generated.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds }));
+                patch = { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: generated.instrument.envelope };
+              } else if (family === 'drum-pad') {
+                const drumKitAssetIds: Record<string, string> = {};
+                for (const zone of generated.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
+                const drumKitSampleZones = generated.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                patch = { drumKitAssetIds, drumKitSampleZones, instrumentEnvelope: generated.instrument.envelope };
+              } else {
+                const frettedSampleAssetIds: Record<string, string> = {};
+                for (const zone of generated.instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const frettedSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                patch = { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: generated.instrument.envelope };
+              }
+              project = updateProjectTrack(project, selectedTrack.id, patch);
+              projectHistory.commit(beforeEdit, project);
+              const updatedTrack = project.tracks.find(track => track.id === selectedTrack.id);
+              if (!updatedTrack) throw new Error('The target track no longer exists.');
+              const resources = ensureTrackRuntime(updatedTrack, false);
+              if (audioReady) {
+                if (family === 'keyboard') await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                else if (family === 'drum-pad') await resources.instrument.loadDrumKitSamples(generated.instrument.zones.map(zone => ({ pitch: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+                else await resources.instrument.loadFrettedSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+              }
+              await persistProject(); await refreshAssetBrowser();
+              workshopStatus.textContent = 'Ready: ' + generated.instrument.name + ' · ' + generated.instrument.zones.length + ' mapped sample zones assigned to ' + updatedTrack.name + ' and saved in your instrument library.';
+              updateProjectUi();
+            } catch (error) {
+              workshopStatus.textContent = error instanceof Error ? error.message : 'Instrument generation failed.';
+            } finally {
+              generationAbortController = undefined; generateButton.disabled = false; updateProjectUi();
+            }
+          })();
+        });
+        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, workshopStatus);
+        instrumentEditor.append(workshop);
+      }
       if (!selectedTrack) {
         instrumentEditor.textContent = 'Add a track to open its instrument.';
       } else if (selectedTrack.instrumentType === 'synth') {
