@@ -1764,3 +1764,63 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   .studio-dock-content { overflow: visible; }
   .controller-studio-section { padding: 10px 4px; }
 }
+
+
+/* Unified AI Instrument Workshop */
+.instrument-workshop {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  margin: 0 0 16px;
+  border: 1px solid rgba(169, 145, 203, .32);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(91, 67, 117, .17), rgba(31, 29, 35, .9));
+}
+.instrument-workshop > h3,
+.instrument-workshop > p,
+.instrument-workshop > button,
+.instrument-workshop > .ai-generation-status {
+  grid-column: 1 / -1;
+}
+.instrument-workshop > h3 { margin: 0; }
+.instrument-workshop > p {
+  margin: 0;
+  color: #bdb1ce;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.instrument-workshop .instrument-control {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.instrument-workshop .instrument-control > span {
+  color: #a99dbb;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .09em;
+}
+.instrument-workshop input,
+.instrument-workshop select,
+.instrument-workshop textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.instrument-workshop .instrument-library-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.instrument-workshop > button { justify-self: start; }
+.instrument-workshop .ai-generation-status {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .instrument-workshop { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .instrument-workshop .instrument-library-picker { grid-template-columns: minmax(0, 1fr); }
+}
