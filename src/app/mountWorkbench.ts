@@ -2356,7 +2356,80 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         for (const count of [1, 2, 3, 4]) { const option = document.createElement('option'); option.value = String(count); option.textContent = String(count); if (count === 2) option.selected = true; variationsSelect.append(option); }
         variationsLabel.append(variationsCaption, variationsSelect);
         settingsRow.append(durationLabel, velocityLabel, variationsLabel);
-        const generateButton = document.createElement('button'); generateButton.type = 'button'; generateButton.className = 'transport-button'; generateButton.textContent = '✦ Generate and assign instrument';
+        const generateButton = document.createElement('button'); generateButton.type = 'button'; generateButton.className = 'transport-button'; generateButton.textContent = '✦ Generate instrument';
+        let pending: Awaited<ReturnType<typeof generateWorkshopInstrument>> | undefined;
+        const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Preview generated sound'; previewButton.hidden = true;
+        const assignButton = document.createElement('button'); assignButton.type = 'button'; assignButton.className = 'transport-button'; assignButton.textContent = 'Assign to selected track'; assignButton.hidden = true;
+        previewButton.addEventListener('click', () => {
+          if (!pending) return;
+          const zone = pending.instrument.zones.find(item => item.articulation !== 'attack') ?? pending.instrument.zones[0];
+          const asset = zone ? pending.assets.find(item => item.id === zone.assetId) : undefined;
+          if (!asset || !zone) { workshopStatus.textContent = 'Preview sample could not be found.'; return; }
+          void (async () => {
+            let context: AudioContext | undefined;
+            try {
+              context = new AudioContext();
+              await context.resume();
+              const buffer = await context.decodeAudioData(asset.data.slice(0));
+              const source = context.createBufferSource();
+              const gain = context.createGain();
+              source.buffer = buffer;
+              gain.gain.value = 0.8;
+              source.connect(gain); gain.connect(context.destination);
+              source.onended = () => { void context?.close(); };
+              source.start();
+              workshopStatus.textContent = 'Previewing ' + pending!.instrument.name + ' · MIDI note ' + zone.rootNote + '.';
+            } catch (error) {
+              await context?.close().catch(() => undefined);
+              workshopStatus.textContent = error instanceof Error ? error.message : 'Could not preview generated sample.';
+            }
+          })();
+        });
+        assignButton.addEventListener('click', () => {
+          if (!pending) return;
+          const instrument = pending.instrument;
+          const generatedAssets = pending.assets;
+          void (async () => {
+            try {
+                            const tags = ['generated', family, 'workshop'];
+              await instrumentLibrary.save(instrument, tags);
+              const beforeEdit = project;
+              let patch: Parameters<typeof updateProjectTrack>[2];
+              if (family === 'keyboard') {
+                const keyboardSampleAssetIds: Record<string, string> = {};
+                for (const zone of instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const keyboardSampleZones = instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds }));
+                patch = { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: instrument.envelope };
+              } else if (family === 'drum-pad') {
+                const drumKitAssetIds: Record<string, string> = {};
+                for (const zone of instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
+                const drumKitSampleZones = instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                patch = { drumKitAssetIds, drumKitSampleZones, instrumentEnvelope: instrument.envelope };
+              } else {
+                const frettedSampleAssetIds: Record<string, string> = {};
+                for (const zone of instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
+                const frettedSampleZones = instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
+                patch = { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: instrument.envelope };
+              }
+              project = updateProjectTrack(project, selectedTrack.id, patch);
+              projectHistory.commit(beforeEdit, project);
+              const updatedTrack = project.tracks.find(track => track.id === selectedTrack.id);
+              if (!updatedTrack) throw new Error('The target track no longer exists.');
+              const resources = ensureTrackRuntime(updatedTrack, false);
+              if (audioReady) {
+                if (family === 'keyboard') await resources.instrument.loadKeyboardSamples(instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: generatedAssets.find(asset => asset.id === zone.assetId)!.data })));
+                else if (family === 'drum-pad') await resources.instrument.loadDrumKitSamples(instrument.zones.map(zone => ({ pitch: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generatedAssets.find(asset => asset.id === zone.assetId)!.data })));
+                else await resources.instrument.loadFrettedSamples(instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generatedAssets.find(asset => asset.id === zone.assetId)!.data })));
+              }
+              await persistProject(); await refreshAssetBrowser();
+              workshopStatus.textContent = 'Ready: ' + instrument.name + ' · ' + instrument.zones.length + ' mapped sample zones assigned to ' + updatedTrack.name + ' and saved in your instrument library.';
+              updateProjectUi();
+
+            } catch (error) {
+              workshopStatus.textContent = error instanceof Error ? error.message : 'Could not assign generated instrument.';
+            }
+          })();
+        });
         const workshopStatus = document.createElement('p'); workshopStatus.className = 'ai-generation-status'; workshopStatus.setAttribute('role', 'status'); workshopStatus.setAttribute('aria-live', 'polite');
         workshopStatus.textContent = 'Target track: ' + selectedTrack.name + '. ' + (selectedTrack.instrumentType === 'piano' ? 'Keyboard generation is available, plus fretted-string samples.' : selectedTrack.instrumentType === 'drums' ? 'Drum-kit generation is available, plus fretted-string samples.' : 'Fretted-string samples can be assigned to this track.');
         familySelect.addEventListener('change', () => {
@@ -2391,47 +2464,19 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               }, progress => {
                 workshopStatus.textContent = progress.message + ' · ' + progress.completed + '/' + progress.total;
               }, controller.signal);
-              const tags = ['generated', family, 'workshop'];
-              await instrumentLibrary.save(generated.instrument, tags);
-              const beforeEdit = project;
-              let patch: Parameters<typeof updateProjectTrack>[2];
-              if (family === 'keyboard') {
-                const keyboardSampleAssetIds: Record<string, string> = {};
-                for (const zone of generated.instrument.zones) if (!keyboardSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) keyboardSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const keyboardSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds }));
-                patch = { keyboardSampleAssetIds, keyboardSampleZones, instrumentEnvelope: generated.instrument.envelope };
-              } else if (family === 'drum-pad') {
-                const drumKitAssetIds: Record<string, string> = {};
-                for (const zone of generated.instrument.zones) drumKitAssetIds[String(zone.rootNote)] = zone.assetId;
-                const drumKitSampleZones = generated.instrument.zones.map(zone => ({ pitch: zone.rootNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
-                patch = { drumKitAssetIds, drumKitSampleZones, instrumentEnvelope: generated.instrument.envelope };
-              } else {
-                const frettedSampleAssetIds: Record<string, string> = {};
-                for (const zone of generated.instrument.zones) if (!frettedSampleAssetIds[String(zone.rootNote)] || zone.lowVelocity <= 1) frettedSampleAssetIds[String(zone.rootNote)] = zone.assetId;
-                const frettedSampleZones = generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, assetId: zone.assetId, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup }));
-                patch = { frettedSampleAssetIds, frettedSampleZones, instrumentEnvelope: generated.instrument.envelope };
-              }
-              project = updateProjectTrack(project, selectedTrack.id, patch);
-              projectHistory.commit(beforeEdit, project);
-              const updatedTrack = project.tracks.find(track => track.id === selectedTrack.id);
-              if (!updatedTrack) throw new Error('The target track no longer exists.');
-              const resources = ensureTrackRuntime(updatedTrack, false);
-              if (audioReady) {
-                if (family === 'keyboard') await resources.instrument.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
-                else if (family === 'drum-pad') await resources.instrument.loadDrumKitSamples(generated.instrument.zones.map(zone => ({ pitch: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
-                else await resources.instrument.loadFrettedSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
-              }
-              await persistProject(); await refreshAssetBrowser();
-              workshopStatus.textContent = 'Ready: ' + generated.instrument.name + ' · ' + generated.instrument.zones.length + ' mapped sample zones assigned to ' + updatedTrack.name + ' and saved in your instrument library.';
-              updateProjectUi();
+              pending = generated;
+              generateButton.disabled = false;
+              previewButton.hidden = false;
+              assignButton.hidden = false;
+              workshopStatus.textContent = 'Generated ' + generated.instrument.name + ' · ' + generated.instrument.zones.length + ' sample zones. Preview it, then assign it to ' + selectedTrack.name + '.';
             } catch (error) {
               workshopStatus.textContent = error instanceof Error ? error.message : 'Instrument generation failed.';
             } finally {
-              generationAbortController = undefined; generateButton.disabled = false; updateProjectUi();
+              generationAbortController = undefined; generateButton.disabled = false;
             }
           })();
         });
-        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, workshopStatus);
+        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, previewButton, assignButton, workshopStatus);
         instrumentEditor.append(workshop);
       }
       if (!selectedTrack) {
