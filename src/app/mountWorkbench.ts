@@ -2359,11 +2359,15 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         const generateButton = document.createElement('button'); generateButton.type = 'button'; generateButton.className = 'transport-button'; generateButton.textContent = '✦ Generate instrument';
         let pending: Awaited<ReturnType<typeof generateWorkshopInstrument>> | undefined;
         let pendingFamily: WorkshopInstrumentFamily | undefined;
-        const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Preview generated sound'; previewButton.hidden = true;
+        let previewZoneIndex = 0;
+        const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Preview next mapped sample'; previewButton.hidden = true;
         const assignButton = document.createElement('button'); assignButton.type = 'button'; assignButton.className = 'transport-button'; assignButton.textContent = 'Assign to selected track'; assignButton.hidden = true;
         previewButton.addEventListener('click', () => {
           if (!pending) return;
-          const zone = pending.instrument.zones.find(item => item.articulation !== 'attack') ?? pending.instrument.zones[0];
+          const zones = pending.instrument.zones.filter(item => item.articulation !== 'attack');
+          const previewZones = zones.length ? zones : pending.instrument.zones;
+          const zone = previewZones[previewZoneIndex % previewZones.length];
+          previewZoneIndex = (previewZoneIndex + 1) % previewZones.length;
           const asset = zone ? pending.assets.find(item => item.id === zone.assetId) : undefined;
           if (!asset || !zone) { workshopStatus.textContent = 'Preview sample could not be found.'; return; }
           void (async () => {
@@ -2379,7 +2383,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               source.connect(gain); gain.connect(context.destination);
               source.onended = () => { void context?.close(); };
               source.start();
-              workshopStatus.textContent = 'Previewing ' + pending!.instrument.name + ' · MIDI note ' + zone.rootNote + '.';
+              workshopStatus.textContent = 'Previewing mapped sample ' + previewZoneIndex + '/' + previewZones.length + ' · MIDI note ' + zone.rootNote + '. Press again to audition the next zone.';
             } catch (error) {
               await context?.close().catch(() => undefined);
               workshopStatus.textContent = error instanceof Error ? error.message : 'Could not preview generated sample.';
@@ -2468,6 +2472,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               }, controller.signal);
               pending = generated;
               pendingFamily = family;
+              previewZoneIndex = 0;
               generateButton.disabled = false;
               previewButton.hidden = false;
               assignButton.hidden = false;
