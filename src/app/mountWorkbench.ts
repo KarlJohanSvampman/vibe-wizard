@@ -2382,7 +2382,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           playablePreviewLoading = (async () => {
             const family = pendingFamily!;
             const generated = pending!;
-            const type: InstrumentType = family === 'keyboard' ? 'piano' : family === 'drum-pad' ? 'drums' : 'fretted';
+            const type: InstrumentType = family === 'drum-pad' ? 'drums' : 'piano';
             const engine = new AudioEngine('workshop-preview-' + generated.instrument.id, audioRuntime, type);
             try {
               await engine.start();
