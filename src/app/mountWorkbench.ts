@@ -2405,33 +2405,37 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           })();
           return playablePreviewLoading;
         };
-        const previewMin = pending?.instrument.noteMin ?? 48;
-        const previewMax = pending?.instrument.noteMax ?? 72;
-        const previewPitches = pendingFamily === 'drum-pad'
-          ? [...new Set((pending?.instrument.zones ?? []).map(zone => zone.rootNote))]
-          : Array.from({ length: Math.min(13, previewMax - previewMin + 1) }, (_, index) => previewMin + index);
-        for (const pitch of previewPitches) {
-          const key = document.createElement('button');
-          key.type = 'button'; key.className = 'transport-button';
-          key.textContent = pendingFamily === 'drum-pad' ? 'Pad ' + (pitch - previewPitches[0] + 1) : noteName(pitch);
-          key.addEventListener('pointerdown', event => {
-            event.preventDefault();
-            void preparePlayablePreview().then(engine => {
-              if (pendingFamily === 'drum-pad') {
-                engine.noteOn({ kind: 'note-on', sourceId: engine.id, noteId: 'pad-' + pitch + '-' + performance.now(), pitch, velocity: 0.85, timestamp: performance.now() / 1000 });
-              } else {
-                const noteId = 'key-' + pitch;
-                key.dataset.previewNoteId = noteId;
-                engine.noteOn({ kind: 'note-on', sourceId: engine.id, noteId, pitch, velocity: 0.85, timestamp: performance.now() / 1000 });
-              }
-              workshopStatus.textContent = 'Playing ' + (pendingFamily === 'drum-pad' ? 'drum pad ' + (pitch - previewPitches[0] + 1) : noteName(pitch) + ' · MIDI ' + pitch) + '.';
-            }).catch(error => { workshopStatus.textContent = error instanceof Error ? error.message : 'Could not start playable preview.'; });
-          });
-          key.addEventListener('pointerup', () => releasePreviewNote(key));
-          key.addEventListener('pointercancel', () => releasePreviewNote(key));
-          key.addEventListener('pointerleave', () => releasePreviewNote(key));
-          previewNotes.append(key);
-        }
+        const renderPlayablePreview = (): void => {
+          previewNotes.replaceChildren();
+          if (!pending || !pendingFamily) return;
+          const previewMin = pending.instrument.noteMin;
+          const previewMax = pending.instrument.noteMax;
+          const previewPitches = pendingFamily === 'drum-pad'
+            ? [...new Set(pending.instrument.zones.map(zone => zone.rootNote))]
+            : Array.from({ length: Math.min(13, previewMax - previewMin + 1) }, (_, index) => previewMin + index);
+          for (const pitch of previewPitches) {
+            const key = document.createElement('button');
+            key.type = 'button'; key.className = 'transport-button';
+            key.textContent = pendingFamily === 'drum-pad' ? 'Pad ' + (previewPitches.indexOf(pitch) + 1) : noteName(pitch);
+            key.addEventListener('pointerdown', event => {
+              event.preventDefault();
+              void preparePlayablePreview().then(engine => {
+                if (pendingFamily === 'drum-pad') {
+                  engine.noteOn({ kind: 'note-on', sourceId: engine.id, noteId: 'pad-' + pitch + '-' + performance.now(), pitch, velocity: 0.85, timestamp: performance.now() / 1000 });
+                } else {
+                  const noteId = 'key-' + pitch;
+                  key.dataset.previewNoteId = noteId;
+                  engine.noteOn({ kind: 'note-on', sourceId: engine.id, noteId, pitch, velocity: 0.85, timestamp: performance.now() / 1000 });
+                }
+                workshopStatus.textContent = 'Playing ' + (pendingFamily === 'drum-pad' ? 'drum pad ' + (previewPitches.indexOf(pitch) + 1) : noteName(pitch) + ' · MIDI ' + pitch) + '.';
+              }).catch(error => { workshopStatus.textContent = error instanceof Error ? error.message : 'Could not start playable preview.'; });
+            });
+            key.addEventListener('pointerup', () => releasePreviewNote(key));
+            key.addEventListener('pointercancel', () => releasePreviewNote(key));
+            key.addEventListener('pointerleave', () => releasePreviewNote(key));
+            previewNotes.append(key);
+          }
+        };
         playablePreviewControls.append(previewNotes);
         const previousPreviewButton = document.createElement('button'); previousPreviewButton.type = 'button'; previousPreviewButton.className = 'transport-button'; previousPreviewButton.textContent = '◀ Previous sample'; previousPreviewButton.hidden = true;
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Next sample'; previewButton.hidden = true;
@@ -2552,6 +2556,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               }, controller.signal);
               pending = generated;
               pendingFamily = family;
+              renderPlayablePreview();
               if (playablePreviewEngine) { playablePreviewEngine.panic(); void playablePreviewEngine.dispose(); playablePreviewEngine = undefined; }
               previewZoneIndex = 0;
               playablePreviewControls.hidden = false;
