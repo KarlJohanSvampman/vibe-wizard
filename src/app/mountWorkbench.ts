@@ -2360,6 +2360,83 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         let pending: Awaited<ReturnType<typeof generateWorkshopInstrument>> | undefined;
         let pendingFamily: WorkshopInstrumentFamily | undefined;
         let previewZoneIndex = 0;
+        let playablePreviewEngine: AudioEngine | undefined;
+        let playablePreviewLoading: Promise<AudioEngine> | undefined;
+        const playablePreviewControls = document.createElement('div');
+        playablePreviewControls.className = 'instrument-library-picker';
+        playablePreviewControls.hidden = true;
+        const previewNotes = document.createElement('div');
+        previewNotes.className = 'instrument-library-picker';
+        const noteName = (midi: number): string => ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][midi % 12] + (Math.floor(midi / 12) - 1);
+        const releasePreviewNote = (button: HTMLButtonElement): void => {
+          const engine = playablePreviewEngine;
+          const noteId = button.dataset.previewNoteId;
+          if (!engine || !noteId || engine.instrumentType === 'drums') return;
+          engine.noteOff({ kind: 'note-off', sourceId: engine.id, noteId, timestamp: performance.now() / 1000 });
+          delete button.dataset.previewNoteId;
+        };
+        const preparePlayablePreview = async (): Promise<AudioEngine> => {
+          if (!pending || !pendingFamily) throw new Error('Generate an instrument before playing it.');
+          if (playablePreviewEngine) return playablePreviewEngine;
+          if (playablePreviewLoading) return playablePreviewLoading;
+          playablePreviewLoading = (async () => {
+            const family = pendingFamily!;
+            const generated = pending!;
+            const type: InstrumentType = family === 'drum-pad' ? 'drums' : 'piano';
+            const engine = new AudioEngine('workshop-preview-' + generated.instrument.id, audioRuntime, type);
+            try {
+              await engine.start();
+              engine.setInstrumentEnvelope(generated.instrument.envelope);
+              if (family === 'keyboard') {
+                await engine.loadKeyboardSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, articulation: zone.articulation === 'attack' ? 'attack' as const : 'sustain' as const, roundRobinGroup: zone.roundRobinGroup, loopStartSeconds: zone.loopStartSeconds, loopEndSeconds: zone.loopEndSeconds, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+              } else if (family === 'drum-pad') {
+                await engine.loadDrumKitSamples(generated.instrument.zones.map(zone => ({ pitch: zone.rootNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+              } else {
+                await engine.loadFrettedSamples(generated.instrument.zones.map(zone => ({ rootNote: zone.rootNote, lowNote: zone.lowNote, highNote: zone.highNote, lowVelocity: zone.lowVelocity, highVelocity: zone.highVelocity, roundRobinGroup: zone.roundRobinGroup, data: generated.assets.find(asset => asset.id === zone.assetId)!.data })));
+              }
+              playablePreviewEngine = engine;
+              return engine;
+            } catch (error) {
+              await engine.dispose();
+              throw error;
+            } finally {
+              playablePreviewLoading = undefined;
+            }
+          })();
+          return playablePreviewLoading;
+        };
+        const renderPlayablePreview = (): void => {
+          previewNotes.replaceChildren();
+          if (!pending || !pendingFamily) return;
+          const previewMin = pending.instrument.noteMin;
+          const previewMax = pending.instrument.noteMax;
+          const previewPitches = pendingFamily === 'drum-pad'
+            ? [...new Set(pending.instrument.zones.map(zone => zone.rootNote))]
+            : Array.from({ length: Math.min(13, previewMax - previewMin + 1) }, (_, index) => previewMin + index);
+          for (const pitch of previewPitches) {
+            const key = document.createElement('button');
+            key.type = 'button'; key.className = 'transport-button';
+            key.textContent = pendingFamily === 'drum-pad' ? 'Pad ' + (previewPitches.indexOf(pitch) + 1) : noteName(pitch);
+            key.addEventListener('pointerdown', event => {
+              event.preventDefault();
+              void preparePlayablePreview().then(engine => {
+                if (pendingFamily === 'drum-pad') {
+                  engine.noteOn({ kind: 'note-on', sourceId: engine.id, noteId: 'pad-' + pitch + '-' + performance.now(), pitch, velocity: 0.85, timestamp: performance.now() / 1000 });
+                } else {
+                  const noteId = 'key-' + pitch;
+                  key.dataset.previewNoteId = noteId;
+                  engine.noteOn({ kind: 'note-on', sourceId: engine.id, noteId, pitch, velocity: 0.85, timestamp: performance.now() / 1000 });
+                }
+                workshopStatus.textContent = 'Playing ' + (pendingFamily === 'drum-pad' ? 'drum pad ' + (previewPitches.indexOf(pitch) + 1) : noteName(pitch) + ' · MIDI ' + pitch) + '.';
+              }).catch(error => { workshopStatus.textContent = error instanceof Error ? error.message : 'Could not start playable preview.'; });
+            });
+            key.addEventListener('pointerup', () => releasePreviewNote(key));
+            key.addEventListener('pointercancel', () => releasePreviewNote(key));
+            key.addEventListener('pointerleave', () => releasePreviewNote(key));
+            previewNotes.append(key);
+          }
+        };
+        playablePreviewControls.append(previewNotes);
         const previousPreviewButton = document.createElement('button'); previousPreviewButton.type = 'button'; previousPreviewButton.className = 'transport-button'; previousPreviewButton.textContent = '◀ Previous sample'; previousPreviewButton.hidden = true;
         const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Next sample'; previewButton.hidden = true;
         const assignButton = document.createElement('button'); assignButton.type = 'button'; assignButton.className = 'transport-button'; assignButton.textContent = 'Assign to selected track'; assignButton.hidden = true;
@@ -2479,7 +2556,10 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               }, controller.signal);
               pending = generated;
               pendingFamily = family;
+              renderPlayablePreview();
+              if (playablePreviewEngine) { playablePreviewEngine.panic(); void playablePreviewEngine.dispose(); playablePreviewEngine = undefined; }
               previewZoneIndex = 0;
+              playablePreviewControls.hidden = false;
               generateButton.disabled = false;
               previewButton.hidden = false;
               previousPreviewButton.hidden = false;
@@ -2493,7 +2573,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
           })();
         });
         const previewControls = document.createElement('div'); previewControls.className = 'instrument-library-picker'; previewControls.append(previousPreviewButton, previewButton);
-        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, previewControls, assignButton, workshopStatus);
+        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, previewControls, playablePreviewControls, assignButton, workshopStatus);
         instrumentEditor.append(workshop);
       }
       if (!selectedTrack) {
