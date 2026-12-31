@@ -1824,3 +1824,90 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   .instrument-workshop { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .instrument-workshop .instrument-library-picker { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Playable AI instrument audition layouts */
+.instrument-workshop .instrument-preview-keyboard,
+.instrument-workshop .instrument-preview-fretboard,
+.instrument-workshop .instrument-preview-pads {
+  display: grid;
+  grid-column: 1 / -1;
+  min-width: 0;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid rgba(190,171,226,.2);
+  border-radius: 9px;
+  background: rgba(8,7,13,.48);
+}
+.instrument-workshop .instrument-preview-keyboard {
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  align-items: stretch;
+}
+.instrument-workshop .instrument-preview-piano-key {
+  min-width: 0;
+  min-height: 76px;
+  padding: 6px 2px;
+  border: 1px solid #aaa1b5;
+  border-radius: 0 0 5px 5px;
+  color: #24202b;
+  background: linear-gradient(#fff, #d9d4df);
+  font-size: 9px;
+  touch-action: none;
+}
+.instrument-workshop .instrument-preview-piano-key.is-black {
+  color: #f5efff;
+  border-color: #51475e;
+  background: linear-gradient(#39313f, #17131d);
+}
+.instrument-workshop .instrument-preview-fretboard { gap: 4px; }
+.instrument-workshop .instrument-preview-string {
+  display: grid;
+  grid-template-columns: 24px repeat(13, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.instrument-workshop .instrument-preview-string-name {
+  color: #d7c6f2;
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+}
+.instrument-workshop .instrument-preview-fret {
+  min-width: 0;
+  min-height: 32px;
+  padding: 3px 1px;
+  border: 1px solid rgba(210,190,235,.35);
+  border-radius: 4px;
+  color: #eee7fa;
+  background: linear-gradient(135deg, #574638, #30251f);
+  font-size: 9px;
+  touch-action: none;
+}
+.instrument-workshop .instrument-preview-fret:first-of-type {
+  color: #1d1822;
+  background: #d7c8a9;
+}
+.instrument-workshop .instrument-preview-pads {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.instrument-workshop .instrument-preview-pad {
+  min-height: 58px;
+  border: 1px solid rgba(190,171,226,.32);
+  border-radius: 7px;
+  color: #f0eafa;
+  background: linear-gradient(145deg, #514064, #292333);
+  font-weight: 700;
+  touch-action: none;
+}
+.instrument-workshop .instrument-preview-key:active,
+.instrument-workshop .instrument-preview-piano-key:active,
+.instrument-workshop .instrument-preview-fret:active,
+.instrument-workshop .instrument-preview-pad:active { filter: brightness(1.35); }
+@media (max-width: 620px) {
+  .instrument-workshop .instrument-preview-keyboard { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .instrument-workshop .instrument-preview-piano-key { min-height: 58px; font-size: 8px; }
+  .instrument-workshop .instrument-preview-string { grid-template-columns: 18px repeat(13, minmax(0, 1fr)); gap: 2px; }
+  .instrument-workshop .instrument-preview-fret { min-height: 28px; font-size: 8px; }
+  .instrument-workshop .instrument-preview-pads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
