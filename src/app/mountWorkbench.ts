@@ -2360,8 +2360,15 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         let pending: Awaited<ReturnType<typeof generateWorkshopInstrument>> | undefined;
         let pendingFamily: WorkshopInstrumentFamily | undefined;
         let previewZoneIndex = 0;
-        const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Preview next mapped sample'; previewButton.hidden = true;
+        const previousPreviewButton = document.createElement('button'); previousPreviewButton.type = 'button'; previousPreviewButton.className = 'transport-button'; previousPreviewButton.textContent = '◀ Previous sample'; previousPreviewButton.hidden = true;
+        const previewButton = document.createElement('button'); previewButton.type = 'button'; previewButton.className = 'transport-button'; previewButton.textContent = '▶ Next sample'; previewButton.hidden = true;
         const assignButton = document.createElement('button'); assignButton.type = 'button'; assignButton.className = 'transport-button'; assignButton.textContent = 'Assign to selected track'; assignButton.hidden = true;
+        previousPreviewButton.addEventListener('click', () => {
+          if (!pending) return;
+          const count = pending.instrument.zones.filter(item => item.articulation !== 'attack').length || pending.instrument.zones.length;
+          previewZoneIndex = (previewZoneIndex - 2 + count) % count;
+          previewButton.click();
+        });
         previewButton.addEventListener('click', () => {
           if (!pending) return;
           const zones = pending.instrument.zones.filter(item => item.articulation !== 'attack');
@@ -2475,6 +2482,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               previewZoneIndex = 0;
               generateButton.disabled = false;
               previewButton.hidden = false;
+              previousPreviewButton.hidden = false;
               assignButton.hidden = false;
               workshopStatus.textContent = 'Generated ' + generated.instrument.name + ' · ' + generated.instrument.zones.length + ' sample zones. Preview it, then assign it to ' + selectedTrack.name + '.';
             } catch (error) {
@@ -2484,7 +2492,8 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             }
           })();
         });
-        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, previewButton, assignButton, workshopStatus);
+        const previewControls = document.createElement('div'); previewControls.className = 'instrument-library-picker'; previewControls.append(previousPreviewButton, previewButton);
+        workshop.append(workshopHeading, workshopIntro, familyLabel, nameLabel, promptLabel, settingsRow, generateButton, previewControls, assignButton, workshopStatus);
         instrumentEditor.append(workshop);
       }
       if (!selectedTrack) {
