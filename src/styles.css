@@ -1911,3 +1911,110 @@ body.vr-immersive-ui .studio-track-sidebar .track-list {
   .instrument-workshop .instrument-preview-fret { min-height: 28px; font-size: 8px; }
   .instrument-workshop .instrument-preview-pads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Smartphone-first workbench foundation.
+   Keep the desktop/VR composition intact; make narrow touch layouts scroll
+   vertically, respect device safe areas, and give controls usable hit targets. */
+@media (max-width: 650px) {
+  html, body, #scene-container { min-height: 100%; }
+  body { overflow-x: hidden; overflow-y: auto; }
+  #workbench-root {
+    position: relative;
+    inset: auto;
+    display: block;
+    min-height: 100dvh;
+    height: auto;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    overflow: visible;
+  }
+  .workbench-card {
+    width: 100%;
+    max-height: none;
+    min-height: calc(100dvh - 20px);
+    padding: 12px;
+    border-radius: 14px;
+    overflow: visible;
+  }
+  .workbench-header { gap: 10px; margin-bottom: 12px; }
+  .workbench-header h1 { font-size: clamp(23px, 7vw, 32px); }
+  .subtitle { font-size: 11px; }
+  .studio-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    gap: 7px;
+    padding-top: 5px;
+    background: rgba(15, 13, 22, .96);
+    backdrop-filter: blur(14px);
+  }
+  .studio-topbar .project-toolbar {
+    gap: 6px;
+    padding: 8px;
+  }
+  .studio-topbar .project-toolbar .project-name-field,
+  .studio-topbar .project-toolbar .saved-project-field { flex: 1 1 100%; min-width: 0; }
+  .studio-workspace { min-width: 0; gap: 8px; }
+  .studio-track-sidebar,
+  .studio-arrangement,
+  .studio-browser,
+  .studio-dock {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .studio-track-sidebar { min-height: 0; }
+  .studio-track-sidebar .track-list {
+    display: flex;
+    gap: 7px;
+    min-height: 0;
+    max-height: 150px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 5px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .studio-track-sidebar .track-list > * { flex: 0 0 auto; }
+  .studio-arrangement { min-height: 190px; }
+  .studio-arrangement .arrangement-wrap { max-width: 100%; overflow-x: auto; }
+  .studio-browser { min-height: 0; }
+  .studio-dock { min-height: 0; }
+  .studio-dock-content { max-height: none; overflow: visible; }
+  .transport-controls,
+  .arrangement-toolbar,
+  .instrument-library-actions { gap: 7px; }
+  .transport-button,
+  .action-button,
+  button,
+  select,
+  input,
+  textarea { font-size: 14px; }
+  .transport-button,
+  .action-button { min-height: 42px; }
+  input[type="range"] { min-height: 30px; }
+  .instrument-workshop { padding: 10px; }
+  .instrument-workshop .instrument-preview-keyboard {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .instrument-workshop .instrument-preview-piano-key {
+    flex: 0 0 34px;
+    min-height: 72px;
+  }
+  .instrument-workshop .instrument-preview-fretboard { overflow-x: auto; }
+  .instrument-workshop .instrument-preview-string {
+    grid-template-columns: 18px repeat(13, 30px);
+    min-width: max-content;
+  }
+  .instrument-workshop .instrument-preview-fret { min-height: 38px; }
+  .instrument-workshop .instrument-preview-pad { min-height: 58px; }
+}
+
+@media (max-width: 380px) {
+  .workbench-card { padding: 9px; }
+  .workbench-header { flex-wrap: wrap; }
+  .studio-topbar .project-toolbar #project-open,
+  .studio-topbar .project-toolbar #project-save { flex: 1 1 auto; min-height: 40px; }
+  .studio-arrangement { min-height: 160px; }
+}
