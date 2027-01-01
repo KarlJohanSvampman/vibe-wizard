@@ -2430,6 +2430,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         const renderPlayablePreview = (): void => {
           previewNotes.replaceChildren();
           if (!pending || !pendingFamily) return;
+          const previewInstrument = previewInstrument;
           if (pendingFamily === 'fretted') {
             previewNotes.className = 'instrument-preview-fretboard';
             const roots = [40, 45, 50, 55, 59, 64];
@@ -2440,15 +2441,15 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
               row.append(name);
               for (let fret = 0; fret <= 12; fret += 1) {
                 const pitch = root + fret;
-                if (pitch < pending.instrument.noteMin || pitch > pending.instrument.noteMax) continue;
+                if (pitch < previewInstrument.noteMin || pitch > previewInstrument.noteMax) continue;
                 row.append(makePreviewKey(pitch, fret === 0 ? '○' : String(fret), 'instrument-preview-fret'));
               }
               previewNotes.append(row);
             });
           } else if (pendingFamily === 'keyboard') {
             previewNotes.className = 'instrument-preview-keyboard';
-            const low = pending.instrument.noteMin;
-            const high = pending.instrument.noteMax;
+            const low = previewInstrument.noteMin;
+            const high = previewInstrument.noteMax;
             const first = Math.max(low, Math.min(48, high - 24));
             for (let pitch = first; pitch <= Math.min(high, first + 24); pitch += 1) {
               const pitchClass = pitch % 12;
@@ -2458,7 +2459,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
             }
           } else {
             previewNotes.className = 'instrument-preview-pads';
-            const pitches = [...new Set(pending.instrument.zones.map(zone => zone.rootNote))];
+            const pitches = [...new Set(previewInstrument.zones.map(zone => zone.rootNote))];
             pitches.forEach((pitch, index) => previewNotes.append(makePreviewKey(pitch, 'Pad ' + (index + 1), 'instrument-preview-pad')));
           }
         };
