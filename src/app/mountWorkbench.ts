@@ -2430,7 +2430,7 @@ export function mountWorkbench(root: HTMLElement, world: World): void {
         const renderPlayablePreview = (): void => {
           previewNotes.replaceChildren();
           if (!pending || !pendingFamily) return;
-          const previewInstrument = previewInstrument;
+          const previewInstrument = pending.instrument;
           if (pendingFamily === 'fretted') {
             previewNotes.className = 'instrument-preview-fretboard';
             const roots = [40, 45, 50, 55, 59, 64];
